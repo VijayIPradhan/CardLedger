@@ -37,6 +37,7 @@ fun AddTransactionSheet(
     var originalAmount by remember { mutableStateOf("") }
     var forexFee by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
 
     fun defaultHolder(cId: String): String {
         val activeAssignment = assignments.firstOrNull { it.card_id == cId && it.returned_date == null }
@@ -108,7 +109,7 @@ fun AddTransactionSheet(
                 value = amount,
                 onValueChange = { amount = it },
                 label = { Text("Amount") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
             )
@@ -158,7 +159,7 @@ fun AddTransactionSheet(
                         value = originalAmount,
                         onValueChange = { originalAmount = it },
                         label = { Text("Orig Amount") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f),
                         singleLine = true,
                     )
@@ -167,7 +168,7 @@ fun AddTransactionSheet(
                     value = forexFee,
                     onValueChange = { forexFee = it },
                     label = { Text("Forex Markup Fee (Optional)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                 )
@@ -211,15 +212,18 @@ fun AddTransactionSheet(
             }
 
             Button(
+                enabled = !saving,
                 onClick = {
+                    if (saving) return@Button
                     val amtDouble = amount.toDoubleOrNull()
                     when {
                         cardId.isBlank() -> error = "Select a card"
-                        amtDouble == null || amtDouble <= 0 -> error = "Enter a valid amount"
+                        amtDouble == null || !amtDouble.isFinite() || amtDouble <= 0 -> error = "Enter a valid amount"
                         merchant.isBlank() -> error = "Enter merchant name"
                         holderId.isBlank() -> error = "Select who used the card"
                         else -> {
                             error = null
+                            saving = true
                             scope.launch {
                                 val result = container.transactionRepo.create(
                                     CreateTransactionDto(
@@ -230,11 +234,12 @@ fun AddTransactionSheet(
                                         source = "manual",
                                         holder_id_at_time = holderId,
                                         category = category.trim().takeIf { it.isNotEmpty() },
-                                        original_currency = originalCurrency.trim().takeIf { isForeign && it.isNotEmpty() },
+                                        original_currency = originalCurrency.trim().uppercase().takeIf { isForeign && it.isNotEmpty() },
                                         original_amount = if (isForeign) originalAmount.toDoubleOrNull() else null,
                                         forex_markup_fee = if (isForeign) forexFee.toDoubleOrNull() else null,
                                     )
                                 )
+                                saving = false
                                 result.onSuccess {
                                     onSaved()
                                     onDismiss()
@@ -247,7 +252,7 @@ fun AddTransactionSheet(
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("Add transaction")
+                Text(if (saving) "Saving..." else "Add transaction")
             }
         }
     }

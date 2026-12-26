@@ -192,24 +192,24 @@ class CardDetailViewModel(private val c: AppContainer) : ViewModel() {
                     payment_date = today()
                 )
             ).onSuccess {
-                // Determine if fully paid now
-                val totalCollectedSoFar = _state.value.collectedByTransaction[txn.id] ?: 0.0
-                val txnAmount = txn.amount.toDoubleOrNull() ?: 0.0
-                if (totalCollectedSoFar + amount >= txnAmount && !txn.is_paid) {
-                    c.transactionRepo.update(txn.id, UpdateTransactionDto(is_paid = true))
-                }
                 load(cardId)
                 onDone()
+            }.onFailure {
+                _state.value = _state.value.copy(error = "Could not record collection.")
             }
         }
     }
 
     fun removeCollection(txn: TransactionDto, cardId: String, onDone: () -> Unit = {}) {
         viewModelScope.launch {
-            c.paymentRepo.deleteByTransactionId(txn.id).onSuccess {
-                load(cardId)
-                onDone()
-            }
+            c.paymentRepo.deleteByTransactionId(txn.id)
+                .onSuccess {
+                    load(cardId)
+                    onDone()
+                }
+                .onFailure {
+                    _state.value = _state.value.copy(error = "Could not remove collection.")
+                }
         }
     }
 
@@ -222,7 +222,7 @@ class CardDetailViewModel(private val c: AppContainer) : ViewModel() {
             val p3 = if (currentPaidStatus) {
                 async { c.paymentRepo.deleteByTransactionId(txn.id) }
             } else null
-            
+
             p1.await()
             p2?.await()
             p3?.await()
@@ -268,12 +268,18 @@ class CardDetailViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     /**
-     * One request per bank payment. The server splits it across the selected transactions in the
-     * order given (each up to what it still owes) and keeps any rest unallocated, atomically, so a
-     * dropped connection can no longer leave a payment half recorded. The sheet's preview uses
-     * distributePayment, which follows the same rule.
+     * One request per bank payment. Calls [onDone] only on success; calls [onError] on failure.
      */
-    fun recordBillPayment(cardId: String, amount: Double, date: String, notes: String?, funderId: String?, linkedTransactionIds: List<String>, onDone: () -> Unit) {
+    fun recordBillPayment(
+        cardId: String,
+        amount: Double,
+        date: String,
+        notes: String?,
+        funderId: String?,
+        linkedTransactionIds: List<String>,
+        onError: (String) -> Unit = {},
+        onDone: () -> Unit,
+    ) {
         viewModelScope.launch {
             val result = c.transactionRepo.createCardPayment(
                 CreateCardPaymentDto(
@@ -287,10 +293,12 @@ class CardDetailViewModel(private val c: AppContainer) : ViewModel() {
             )
             if (result.isSuccess) {
                 load(cardId)
+                onDone()
             } else {
-                _state.value = _state.value.copy(error = "Could not record payment.")
+                val msg = result.exceptionOrNull()?.message ?: "Could not record payment."
+                _state.value = _state.value.copy(error = msg)
+                onError(msg)
             }
-            onDone()
         }
     }
 

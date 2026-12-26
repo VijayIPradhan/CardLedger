@@ -294,33 +294,9 @@ fun CardDetailScreen(nav: NavHostController, cardId: String) {
                             }
                         }
                         Text(
-                            "Signing up for a free trial or shady website? Generate a temporary virtual alias with a custom spend cap so you never get overcharged when trials end:",
+                            "Virtual alias generation is not provided by CardLedger. Use your card issuer's official app to create single-use or spend-capped virtual cards for free trials.",
                             color = Muted, fontSize = 11.sp, lineHeight = 15.sp
                         )
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = Elevated.copy(alpha = 0.4f),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Gold.copy(alpha = 0.3f)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Column {
-                                    Text("VIRTUAL ALIAS NUMBER", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                                    Text("4532 •••• •••• 8891 (07/26)", color = OnDark, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-                                }
-                                androidx.compose.material3.Button(
-                                    onClick = {
-                                        clipboardManager.setText(androidx.compose.ui.text.AnnotatedString("4532000000008891"))
-                                        android.widget.Toast.makeText(context, "Copied Virtual Trial Alias to clipboard!", android.widget.Toast.LENGTH_SHORT).show()
-                                    },
-                                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Base),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                    modifier = Modifier.height(30.dp)
-                                ) {
-                                    Text("📋 Copy Alias", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
                     }
                 }
 
@@ -1603,13 +1579,29 @@ fun CardDetailScreen(nav: NavHostController, cardId: String) {
 
                 Button(
                     onClick = {
-                        val amt = pmtAmount.toDoubleOrNull() ?: return@Button
-                        loading = true
-                        vm.recordBillPayment(cardId, amt, pmtDate, pmtNotes.ifBlank { null }, pmtFunderId, selectedTxnIds.toList()) {
-                            loading = false
-                            showCardPaymentSheet = false
-                            android.widget.Toast.makeText(context, "Card payment recorded", android.widget.Toast.LENGTH_SHORT).show()
+                        val amt = pmtAmount.toDoubleOrNull()
+                        if (amt == null || !amt.isFinite() || amt <= 0.0) {
+                            android.widget.Toast.makeText(context, "Enter a valid positive amount", android.widget.Toast.LENGTH_SHORT).show()
+                            return@Button
                         }
+                        loading = true
+                        vm.recordBillPayment(
+                            cardId = cardId,
+                            amount = amt,
+                            date = pmtDate,
+                            notes = pmtNotes.ifBlank { null },
+                            funderId = pmtFunderId,
+                            linkedTransactionIds = selectedTxnIds.toList(),
+                            onError = { msg ->
+                                loading = false
+                                android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                            },
+                            onDone = {
+                                loading = false
+                                showCardPaymentSheet = false
+                                android.widget.Toast.makeText(context, "Card payment recorded", android.widget.Toast.LENGTH_SHORT).show()
+                            },
+                        )
                     },
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !loading,
@@ -1623,6 +1615,7 @@ fun CardDetailScreen(nav: NavHostController, cardId: String) {
 
         showCollectSheet?.let { txn ->
             var amountStr by remember { mutableStateOf("") }
+            var collecting by remember { mutableStateOf(false) }
             val totalCollected = s.collectedByTransaction[txn.id] ?: 0.0
             val remaining = maxOf(0.0, (txn.amount.toDoubleOrNull() ?: 0.0) - totalCollected)
             LaunchedEffect(txn) { amountStr = if (remaining > 0) remaining.toString() else "" }
@@ -1641,24 +1634,27 @@ fun CardDetailScreen(nav: NavHostController, cardId: String) {
                             focusedBorderColor = Gold,
                             unfocusedBorderColor = Elevated,
                         ),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth()
                     )
                     Button(
                         onClick = {
                             val amt = amountStr.toDoubleOrNull() ?: 0.0
-                            if (amt > 0.0) {
+                            if (amt.isFinite() && amt > 0.0 && !collecting) {
+                                collecting = true
                                 vm.collectTransaction(txn, cardId, amt) {
+                                    collecting = false
                                     showCollectSheet = null
                                     android.widget.Toast.makeText(context, "Recorded collection", android.widget.Toast.LENGTH_SHORT).show()
                                 }
                             }
                         },
+                        enabled = !collecting,
                         colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Base),
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(8.dp)
                     ) {
-                        Text("Record Collection", fontWeight = FontWeight.Bold)
+                        Text(if (collecting) "Saving..." else "Record Collection", fontWeight = FontWeight.Bold)
                     }
                 }
             }

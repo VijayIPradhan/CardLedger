@@ -16,8 +16,9 @@ export function usePayments(holderId?: string) {
   return useQuery({
     queryKey: ['payments', holderId],
     queryFn: async () => {
-      const url = holderId ? `/payments?holder_id=${holderId}` : '/payments';
-      const { data } = await api.get<Payment[]>(url);
+      const { data } = await api.get<Payment[]>('/payments', {
+        params: holderId ? { holder_id: holderId } : undefined,
+      });
       return data;
     },
     enabled: true,
@@ -34,6 +35,8 @@ export function useCreatePayment() {
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ['payments', variables.holder_id] });
       queryClient.invalidateQueries({ queryKey: ['payments', undefined] });
+      queryClient.invalidateQueries({ queryKey: ['transactions'] });
+      queryClient.invalidateQueries({ queryKey: ['cards'] });
       queryClient.invalidateQueries({ queryKey: DASHBOARD_KEY });
     },
   });

@@ -10,3 +10,9 @@
 **/.husky
 docs
 *.md
+**/*.log
+packages/server/*.mjs
+packages/server/scripts
+packages/server/check_*.ts
+packages/server/inspect_data.ts
+packages/server/query.ts

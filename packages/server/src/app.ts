@@ -20,10 +20,14 @@ import { statementRoutes } from './routes/statements.js';
 import { reminderRoutes, notificationPreferenceRoutes } from './routes/reminders.js';
 import { billingCycleRoutes } from './routes/billingCycles.js';
 
+import { db } from './db/index.js';
+import { sql } from 'drizzle-orm';
+
 const isTest = process.env.NODE_ENV === 'test';
 
 export async function buildApp() {
   const app = Fastify({
+    trustProxy: true,
     logger: isTest
       ? false
       : {
@@ -40,7 +44,7 @@ export async function buildApp() {
         },
   });
 
-  // Global error handler — logs full error before sending 500
+  // Global error handler — logs full error before sending sanitized response
   app.setErrorHandler((err, req, reply) => {
     app.log.error({ err, method: req.method, url: req.url }, 'Unhandled error');
     const status = err.statusCode ?? 500;
@@ -51,12 +55,25 @@ export async function buildApp() {
 
   const corsOrigin = process.env.CORS_ORIGIN
     ? process.env.CORS_ORIGIN.split(',')
+        .map((o) => o.trim())
+        .filter(Boolean)
     : ['http://localhost:5173'];
   await app.register(fastifyCors, { origin: corsOrigin });
   await app.register(fastifyRateLimit, {
-    max: 100, // Lowered global max to a reasonable default
+    max: 100,
     timeWindow: '1 minute',
   });
+
+  app.get('/health', async () => ({ status: 'ok' }));
+  app.get('/ready', async (_req, reply) => {
+    try {
+      await db.execute(sql`SELECT 1`);
+      return { status: 'ready' };
+    } catch {
+      return reply.status(503).send({ status: 'not_ready' });
+    }
+  });
+
   await app.register(authPlugin);
 
   await app.register(authRoutes);

@@ -39,27 +39,36 @@ private val MONTHS = mapOf(
 
 private fun ci(p: String) = Regex(p, RegexOption.IGNORE_CASE)
 
+private const val MAX_SMS_LENGTH = 2000
+private val NON_TXN_RE = Regex(
+    """\b(declined|failed|unsuccessful|insufficient\s+(?:limit|balance|funds)|card\s+(?:is\s+)?blocked|credit\s+limit\s+(?:increase|is\s+ready)|pre[-\s]?approved|loan\s+offer)\b""",
+    RegexOption.IGNORE_CASE,
+)
+
 private val RULES = listOf(
     Rule("HDFC", listOf("BZ-HDFCBK", "HD-HDFCBK", "HDFCBK"), listOf(
-        ci("""Rs\.(?<amount>[\d,]+\.?\d*) spent on HDFC Bank[^C]+Card XX(?<last4>\d{4}) at (?<merchant>.+?) on (?<date>\d{2}-\d{2}-\d{4})"""))),
+        ci("""(?:Rs\.?|INR|₹)\s*(?<amount>\d[\d,]*(?:\.\d{1,2})?)\s+spent on HDFC Bank[^.\n]{0,60}?Card\s+(?:XX|ending\s*)(?<last4>\d{4})\b\s+at\s+(?<merchant>[A-Za-z0-9&'.*\- ]+?)\s+on\s+(?<date>\d{2}-\d{2}-\d{4})"""))),
     Rule("ICICI", listOf("BZ-ICICIB", "ICICIB", "ICICIBK"), listOf(
-        ci("""Rs\.(?<amount>[\d,]+\.?\d*) spent on .+?Card ending (?<last4>\d{4}) on (?<date>[A-Za-z]+ \d{2},? \d{4}) at (?<merchant>.+?)\."""))),
+        ci("""(?:Rs\.?|INR|₹)\s*(?<amount>\d[\d,]*(?:\.\d{1,2})?)\s+spent on\s+.{1,60}?Card ending\s+(?<last4>\d{4})\b\s+on\s+(?<date>[A-Za-z]+ \d{1,2},? \d{4})\s+at\s+(?<merchant>[A-Za-z0-9&'.*\- ]+?)(?:\.|$)"""))),
     Rule("SBI", listOf("AD-SBIINB", "SBI-UPI", "SBIINB", "SBICRD"), listOf(
-        ci("""Rs\.(?<amount>[\d,]+\.?\d*) debited from SBI Credit Card XX(?<last4>\d{4}) on (?<date>\d{2}/\d{2}/\d{4}) at (?<merchant>.+?)"""))),
+        ci("""(?:Rs\.?|INR|₹)\s*(?<amount>\d[\d,]*(?:\.\d{1,2})?)\s+debited from SBI Credit Card\s+(?:XX|ending\s*)(?<last4>\d{4})\b\s+on\s+(?<date>\d{2}/\d{2}/\d{4})\s+at\s+(?<merchant>[A-Za-z0-9&'.*\- ]+?)(?:\.|$)"""))),
     Rule("Axis", listOf("AX-AXISBK", "AXISBK"), listOf(
-        ci("""Rs\.(?<amount>[\d,]+\.?\d*) spent via your Flipkart Axis Bank Card ending (?<last4>\d{4}) on (?<date>\d{2}-[A-Za-z]{3}-\d{2}) at (?<merchant>.+?)"""))),
+        ci("""(?:Rs\.?|INR|₹)\s*(?<amount>\d[\d,]*(?:\.\d{1,2})?)\s+spent (?:via|on) (?:your )?[^.\n]{0,60}?Axis Bank Card ending\s+(?<last4>\d{4})\b\s+on\s+(?<date>\d{2}-[A-Za-z]{3}-\d{2,4})\s+at\s+(?<merchant>[A-Za-z0-9&'.*\- ]+?)(?:\.|$)"""))),
 )
 
 private val FALLBACK = Rule("UNKNOWN", emptyList(), listOf(
-    ci("""Rs\.?\s*(?<amount>[\d,]+\.?\d*)\s+spent at (?<merchant>.+?) on (?<date>[\d/]+)"""),
-    ci("""Rs\.?\s*(?<amount>[\d,]+\.?\d*).*?(?:card|Card).*?(?<last4>\d{4})"""),
+    ci("""(?:Rs\.?|INR|₹)\s*(?<amount>\d[\d,]*(?:\.\d{1,2})?)\s+spent at\s+(?<merchant>[^.\n]{1,60}?)\s+on\s+(?<date>[\d/\-]+)"""),
+    ci("""(?:Rs\.?|INR|₹)\s*(?<amount>\d[\d,]*(?:\.\d{1,2})?)[^.\n]{0,80}?\bcard\b[^.\n]{0,40}?(?:ending|XX|x{2,4})\s*(?<last4>\d{4})\b"""),
 ))
 
 private fun groupOrNull(m: MatchResult, name: String): String? =
     try { m.groups[name]?.value } catch (e: Exception) { null }
 
-private fun normalizeAmount(raw: String): Double =
-    raw.replace(Regex("^(Rs\\.?|₹|INR)\\s*", RegexOption.IGNORE_CASE), "").replace(",", "").trim().toDoubleOrNull() ?: 0.0
+private fun normalizeAmount(raw: String): Double {
+    val cleaned = raw.replace(Regex("^(Rs\\.?|₹|INR)\\s*", RegexOption.IGNORE_CASE), "").replace(",", "").trim()
+    if (!Regex("^\\d+(?:\\.\\d+)?$").matches(cleaned)) return Double.NaN
+    return cleaned.toDoubleOrNull() ?: Double.NaN
+}
 
 private fun normalizeDate(raw: String): String {
     val s = raw.trim()
@@ -80,52 +89,57 @@ private fun normalizeDate(raw: String): String {
     return s
 }
 
-private fun normalizeMerchant(raw: String) = raw.trim().replace(Regex("\\s{2,}"), " ")
+private fun normalizeMerchant(raw: String) = raw.replace(Regex("\\s+"), " ").trim()
 
 fun dedupeHash(input: SmsInput): String {
-    val raw = "${input.sender}|${input.body}|${input.timestamp}"
+    val tsBucket = input.timestamp / 60_000L
+    val senderNorm = input.sender.trim().uppercase()
+    val bodyNorm = input.body.replace(Regex("\\s+"), " ").trim()
+    val raw = "${senderNorm.length}:$senderNorm|${bodyNorm.length}:$bodyNorm|$tsBucket"
     val md = MessageDigest.getInstance("SHA-256")
     return md.digest(raw.toByteArray()).joinToString("") { "%02x".format(it) }
 }
 
+private val SPEND_VERB_RE = Regex("""\b(spent|debited|purchased|charged)\b""", RegexOption.IGNORE_CASE)
+private val REFUND_VERB_RE = Regex("""\b(refund|refunded|reversal|reversed|payment\s+received|bill\s+payment|credited|received)\b""", RegexOption.IGNORE_CASE)
+private val AT_MERCHANT_RE = Regex("""\bat\s+([a-zA-Z0-9*.\s]+?)(?:\s+on|\.|$)""", RegexOption.IGNORE_CASE)
+
 fun parseSms(input: SmsInput, knownLast4s: List<String>? = null): ParseResult? {
-    if (isOtpMessage(input.body)) return null
-    val matched = RULES.firstOrNull { r -> r.senders.any { input.sender.contains(it) } }
+    if (input.body.isBlank() || input.body.length > MAX_SMS_LENGTH) return null
+    if (isOtpMessage(input.body) || NON_TXN_RE.containsMatchIn(input.body)) return null
+    val senderUpper = input.sender.uppercase()
+    val matched = RULES.firstOrNull { r -> r.senders.any { senderUpper.contains(it.uppercase()) } }
     val rules = if (matched != null) listOf(matched, FALLBACK) else listOf(FALLBACK)
     for (rule in rules) {
         for (pattern in rule.patterns) {
             val m = pattern.find(input.body) ?: continue
             val rawAmt = groupOrNull(m, "amount") ?: continue
+            val amount = normalizeAmount(rawAmt)
+            if (!amount.isFinite() || amount <= 0.0) continue
             val last4 = groupOrNull(m, "last4")
-            
+
             if (last4 != null && !knownLast4s.isNullOrEmpty() && !knownLast4s.contains(last4)) {
-                return null
+                continue
             }
-            
+
             val rawDate = groupOrNull(m, "date")
             val rawMerchant = groupOrNull(m, "merchant")
-            
-            val bodyLower = input.body.lowercase()
-            val type = if (bodyLower.contains("credited") || bodyLower.contains("received") || 
-                           bodyLower.contains("refund") || bodyLower.contains("reversal")) {
-                "refund"
-            } else {
-                "spend"
+
+            val type = when {
+                SPEND_VERB_RE.containsMatchIn(input.body) -> "spend"
+                REFUND_VERB_RE.containsMatchIn(input.body) -> "refund"
+                else -> "spend"
             }
-            
-            var merchant = rawMerchant
-            if (merchant == null) {
-                val atRegex = Regex("at\\s+([a-zA-Z0-9*.\\s]+?)(?:\\s+on|\\.|(?:$))", RegexOption.IGNORE_CASE)
-                merchant = atRegex.find(input.body)?.groupValues?.getOrNull(1)?.trim()
-            }
-            
+
+            val merchant = rawMerchant ?: AT_MERCHANT_RE.find(input.body)?.groupValues?.getOrNull(1)?.trim()
+
             val isFallback = rule.bank == "UNKNOWN"
             val hasAll = last4 != null && rawDate != null && merchant != null
             val confidence = if (!isFallback && hasAll) "high" else "low"
             return ParseResult(
                 bank = rule.bank,
                 last4 = last4 ?: "",
-                amount = normalizeAmount(rawAmt),
+                amount = amount,
                 merchant = normalizeMerchant(merchant ?: ""),
                 date = if (rawDate != null) normalizeDate(rawDate)
                        else java.time.Instant.ofEpochMilli(input.timestamp).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString(),

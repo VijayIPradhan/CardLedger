@@ -164,21 +164,28 @@ export async function runReminderDispatcher() {
           );
         }
 
-        // Update reminder status to fired
+        const delivered = notifiedVia.length > 0;
         await db
           .update(reminders)
           .set({
-            status: 'fired',
-            fired_at: new Date(),
+            status: delivered ? 'fired' : 'failed',
+            fired_at: delivered ? new Date() : null,
             notified_via: notifiedVia,
             updated_at: new Date(),
           })
           .where(eq(reminders.id, reminder.id));
 
-        console.log(
-          `[ReminderDispatcher] Fired reminder ${reminder.id} via ${notifiedVia.join(', ')}`,
-        );
-        fired++;
+        if (delivered) {
+          console.log(
+            `[ReminderDispatcher] Fired reminder ${reminder.id} via ${notifiedVia.join(', ')}`,
+          );
+          fired++;
+        } else {
+          console.error(
+            `[ReminderDispatcher] Failed to deliver reminder ${reminder.id} on any channel`,
+          );
+          failed++;
+        }
       } catch (error) {
         console.error(`[ReminderDispatcher] Error processing reminder ${reminder.id}:`, error);
         failed++;

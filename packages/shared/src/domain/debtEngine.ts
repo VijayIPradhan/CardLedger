@@ -151,29 +151,31 @@ export function money(value: number | string | null | undefined): number {
 }
 
 export function roundMoney(value: number): number {
-  return Math.round(value * 100) / 100;
+  if (!Number.isFinite(value)) return 0;
+  const sign = value < 0 ? -1 : 1;
+  const abs = Math.abs(value);
+  const shifted = abs.toString().includes('e') ? abs * 100 : Number(`${abs}e2`);
+  const rounded = (sign * Math.round(shifted)) / 100;
+  return Object.is(rounded, -0) ? 0 : rounded;
 }
 
 /**
  * Computes per-friend and per-card debt.
  *
- * Ordering note: the refund-credit clawback below reads `toCollectByCard`, which is
- * accumulated across friends as the loop runs. A friend whose refunds exceed their spend on
- * a card can therefore only claw back debt from friends processed BEFORE them. That is the
- * behaviour the app has always had and the clients are consistent with it, so it is
- * preserved here rather than silently changed.
+ * Uses a two-pass calculation so refund credits claw back card-level `toCollectByCard`
+ * independently of the order of `input.holders`, and meters `friendAdvanceInHand` strictly
+ * against friend-owed unsettled spend so `me` paying `me`'s own bill never drives it negative.
  */
 export function computeFriendDebts(input: FriendDebtInput): FriendDebtResult {
   const { holders, transactions, payments, cardPayments } = input;
 
-  // Indexed up front: the friend loop would otherwise rescan every transaction per friend,
-  // and each linked payment would cost another full scan.
   const txnById = new Map(transactions.map((t) => [t.id, t]));
   const txnsByHolder = groupBy(transactions, (t) => t.holder_id_at_time);
   const paymentsByHolder = groupBy(payments, (p) => p.holder_id);
   const cardPaymentsByHolder = groupBy(cardPayments, (p) => p.holder_id);
 
   const friends = holders.filter((h) => h.relationship === 'friend');
+  const friendIds = new Set(friends.map((f) => f.id));
 
   let friendTotalSpend = 0; // gross spend less refunds, across all friends
   let friendTotalPaid = 0; // cash received, across all friends
@@ -181,18 +183,21 @@ export function computeFriendDebts(input: FriendDebtInput): FriendDebtResult {
   let friendTotalForwarded = 0; // collected cash sent on to a bank as a card payment
 
   const toCollectByCard: Record<string, number> = {};
+  const refundCreditByCard: Record<string, number> = {};
   const friendDebts: FriendDebt[] = [];
 
-  // Aggregate unsettled spend by card across all friends. Needed to correctly meter card
-  // payments made from your own pocket: a self-funded payment can only reduce Advance In Hand
-  // as far as there is unsettled spend for it to pay off, and that spend might belong to any
-  // friend.
-  const globalUnsettledByCard: Record<string, number> = {};
+  // Track unsettled spend by card across FRIENDS only so `me` paying `me`'s own card bill
+  // never falsely reduces `friendAdvanceInHand`.
+  const globalFriendUnsettledByCard: Record<string, number> = {};
   for (const txn of transactions) {
-    if ((txn.type === 'spend' || txn.type === 'refund') && !txn.is_paid) {
+    if (
+      friendIds.has(txn.holder_id_at_time) &&
+      (txn.type === 'spend' || txn.type === 'refund') &&
+      !txn.is_paid
+    ) {
       const delta = txn.type === 'refund' ? -money(txn.amount) : money(txn.amount);
-      globalUnsettledByCard[txn.card_id] = roundMoney(
-        (globalUnsettledByCard[txn.card_id] || 0) + delta,
+      globalFriendUnsettledByCard[txn.card_id] = roundMoney(
+        (globalFriendUnsettledByCard[txn.card_id] || 0) + delta,
       );
     }
   }
@@ -219,45 +224,32 @@ export function computeFriendDebts(input: FriendDebtInput): FriendDebtResult {
       }
     }
 
-    // Cash received from this friend. Unlinked cash reduces their overall balance but is not
-    // attributable to any one card, so it does not touch settlementByCard.
     const paid = friendPayments.reduce((sum, p) => sum + money(p.amount), 0);
 
-    // Cash and card payments that both settle a specific card. Cash linked to an already
-    // settled transaction is skipped: that spend is out of `unsettledByCard` already, so
-    // subtracting its cash a second time would understate what is left to collect.
     const settlementByCard: Record<string, number> = {};
     for (const p of friendPayments) {
       if (!p.transaction_id) continue;
       const txn = txnById.get(p.transaction_id);
-      if (txn && !txn.is_paid) {
+      // Only attribute linked cash payments to spend belonging to this friend
+      if (txn && !txn.is_paid && txn.holder_id_at_time === friend.id && txn.type === 'spend') {
         settlementByCard[txn.card_id] = (settlementByCard[txn.card_id] || 0) + money(p.amount);
       }
     }
     const cardPaymentByCard: Record<string, number> = {};
     for (const cp of friendCardPayments) {
-      // Only the part not already behind a settled transaction: settled spend is counted in
-      // `settled` above, and counting its payment too would subtract the outflow twice.
       const effective = effectiveCardPaymentAmount(cp, txnById);
       if (effective <= 0) continue;
       settlementByCard[cp.card_id] = (settlementByCard[cp.card_id] || 0) + effective;
       cardPaymentByCard[cp.card_id] = (cardPaymentByCard[cp.card_id] || 0) + effective;
     }
 
-    // Card payments only count as cash leaving the hand where there is still-unsettled spend for
-    // them to pay off. Beyond that the bill has already been flagged is_paid, and `settled` above
-    // has counted the same outflow — subtracting both would report the cash gone twice over. Once
-    // a transaction is later flagged is_paid its card payment drops out of this sum on its own,
-    // so the figure never double-counts and never needs a reconciliation pass.
     for (const cId of Object.keys(cardPaymentByCard)) {
       const unsettled = Math.max(0, unsettledByCard[cId] || 0);
       const counted = Math.min(unsettled, cardPaymentByCard[cId]);
       friendTotalForwarded += counted;
-      // Drain the global pool: this friend's card payment has consumed some of the card's
-      // unsettled spend, leaving less for non-friend payments to settle.
-      globalUnsettledByCard[cId] = Math.max(
+      globalFriendUnsettledByCard[cId] = Math.max(
         0,
-        roundMoney((globalUnsettledByCard[cId] || 0) - counted),
+        roundMoney((globalFriendUnsettledByCard[cId] || 0) - counted),
       );
     }
 
@@ -273,16 +265,12 @@ export function computeFriendDebts(input: FriendDebtInput): FriendDebtResult {
       unpaidByCard[cId] = Math.max(0, roundMoney(unsettled));
       if (unsettled <= 0) {
         byCard[cId] = 0;
-        // Refunds outrunning unsettled spend is real credit on the card; drop it on the floor
-        // and the card's total stays too high forever.
-        if (unsettled < 0 && toCollectByCard[cId]) {
-          toCollectByCard[cId] = Math.max(0, roundMoney(toCollectByCard[cId] + unsettled));
+        if (unsettled < 0) {
+          // Defer refund credit to second pass so holder order never affects totals
+          refundCreditByCard[cId] = roundMoney((refundCreditByCard[cId] || 0) + unsettled);
         }
         continue;
       }
-      // Settlement only ever pays a balance down to zero. Unlike a refund it cannot leave the
-      // friend in credit, so any excess stops here instead of being clawed off whoever else
-      // owes money on this card.
       byCard[cId] = Math.max(0, roundMoney(unsettled - (settlementByCard[cId] || 0)));
       if (byCard[cId] > 0) {
         toCollectByCard[cId] = roundMoney((toCollectByCard[cId] || 0) + byCard[cId]);
@@ -302,11 +290,16 @@ export function computeFriendDebts(input: FriendDebtInput): FriendDebtResult {
     });
   }
 
+  // Second pass: apply order-independent refund credits per card
+  for (const [cId, credit] of Object.entries(refundCreditByCard)) {
+    if (toCollectByCard[cId]) {
+      toCollectByCard[cId] = Math.max(0, roundMoney(toCollectByCard[cId] + credit));
+    }
+  }
+
   friendDebts.sort((a, b) => b.remainingToPay - a.remainingToPay);
 
-  // Self-funded card payments: when you pay from your own pocket (holder_id with
-  // relationship='me' or other non-friends), those were not counted in the friend loop above.
-  // Count them now against whatever unsettled spend remains after friend card payments.
+  // Self-funded card payments reduce friend advance only against remaining friend unsettled spend
   const nonFriendHolders = holders.filter((h) => h.relationship !== 'friend');
   for (const holder of nonFriendHolders) {
     const holderCardPayments = cardPaymentsByHolder.get(holder.id) ?? [];
@@ -314,45 +307,27 @@ export function computeFriendDebts(input: FriendDebtInput): FriendDebtResult {
       const effective = effectiveCardPaymentAmount(cp, txnById);
       if (effective <= 0) continue;
 
-      const unsettled = Math.max(0, globalUnsettledByCard[cp.card_id] || 0);
+      const unsettled = Math.max(0, globalFriendUnsettledByCard[cp.card_id] || 0);
       const counted = Math.min(unsettled, effective);
       friendTotalForwarded += counted;
-      // Drain as we count: if multiple non-friends paid the same card, the second payment
-      // can only reduce the advance by whatever unsettled spend is left.
-      globalUnsettledByCard[cp.card_id] = Math.max(0, roundMoney(unsettled - counted));
+      globalFriendUnsettledByCard[cp.card_id] = Math.max(0, roundMoney(unsettled - counted));
     }
   }
 
+  const roundedTotalSpend = roundMoney(friendTotalSpend);
+  const roundedTotalPaid = roundMoney(friendTotalPaid);
   const totalToCollect = roundMoney(Object.values(toCollectByCard).reduce((a, b) => a + b, 0));
-  const friendRemainingToPay = Math.max(0, roundMoney(friendTotalSpend - friendTotalPaid));
-
-  // "Collected (Not Settled)" / "Advance In Hand": cash friends have handed over that has not
-  // yet left again. Two things take it out of hand.
-  //
-  // Settled spend, because flagging a bill is_paid is how this ledger records that its money
-  // went to the bank. `card_payments` rows exist for only a fraction of the bills ever paid, so
-  // metering the outflow by them alone would report lakhs still in hand that left months ago.
-  //
-  // And card payments against spend that is *not* yet settled, which is the case the is_paid
-  // flag cannot see: recording one means you have already forwarded that cash to the bank on the
-  // friend's behalf. It is deliberately the only figure a card payment moves besides the card's
-  // own to-collect — friend-level Outstanding and the dashboard's To Collect stay put, because a
-  // card payment is not the friend paying you.
-  //
-  // Signed, not floored. Going negative is the meaningful case: paying a bill before collecting
-  // for it means more has left than came in, and that money came out of my own pocket. Clamping
-  // it at zero reported "nothing in hand" for both being square and being out of pocket, which
-  // are the two states this figure exists to tell apart.
+  const friendRemainingToPay = Math.max(0, roundMoney(roundedTotalSpend - roundedTotalPaid));
   const friendAdvanceInHand = roundMoney(
-    friendTotalPaid - friendTotalSettled - friendTotalForwarded,
+    roundedTotalPaid - friendTotalSettled - friendTotalForwarded,
   );
 
   return {
     friendDebts,
     toCollectByCard,
     totalToCollect,
-    friendTotalSpend,
-    friendTotalPaid,
+    friendTotalSpend: roundedTotalSpend,
+    friendTotalPaid: roundedTotalPaid,
     friendRemainingToPay,
     friendAdvanceInHand,
   };

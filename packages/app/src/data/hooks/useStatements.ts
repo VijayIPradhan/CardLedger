@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-
+import { api } from '../apiClient.js';
+import { DASHBOARD_KEY } from './useDashboard.js';
 import type { Transaction } from '@cardledger/shared';
 
 export function useUploadStatement() {
@@ -10,21 +11,19 @@ export function useUploadStatement() {
       const formData = new FormData();
       formData.append('file', file);
 
-      const token = localStorage.getItem('token');
-      const res = await fetch(`/api/statements/upload?card_id=${cardId}`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
+      const { data } = await api.post<{ transactions: Partial<Transaction>[] }>(
+        '/statements/upload',
+        formData,
+        {
+          params: { card_id: cardId },
         },
-        body: formData,
-      });
-
-      if (!res.ok) {
-        const text = await res.text();
-        throw new Error(text);
-      }
-      const data = await res.json();
-      return data.transactions as Partial<Transaction>[];
+      );
+      return data.transactions;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['transactions'] });
+      queryClient.invalidateQueries({ queryKey: ['cards'] });
+      queryClient.invalidateQueries({ queryKey: DASHBOARD_KEY });
     },
   });
 }

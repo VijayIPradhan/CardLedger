@@ -35,7 +35,15 @@ class AppContainer(context: Context) {
     val api: ApiService = NetworkModule.create(
         tokenProvider = { tokenState.value },
         onMutation = cacheStore::invalidate,
+        onUnauthorized = { appScope.launch { clearSession() } },
     )
+
+    suspend fun clearSession() {
+        tokenStore.clear()
+        cacheStore.clear()
+        reviewStore.clear()
+        prefsStore.clearUserState()
+    }
 
     val authRepo = AuthRepository(api)
     val cardRepo = CardRepository(api)

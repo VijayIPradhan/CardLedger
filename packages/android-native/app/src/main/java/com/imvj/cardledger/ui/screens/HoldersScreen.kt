@@ -237,11 +237,12 @@ fun HoldersScreen(nav: NavHostController) {
 
                 Text("Record money paid by ${paying?.name}", color = Muted, fontSize = 14.sp)
 
+                var savingPayment by remember { mutableStateOf(false) }
                 OutlinedTextField(
                     value = paymentAmount,
                     onValueChange = { paymentAmount = it },
                     label = { Text("Amount (₹)") },
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                 )
@@ -249,14 +250,19 @@ fun HoldersScreen(nav: NavHostController) {
                 Button(
                     onClick = {
                         val amount = paymentAmount.toDoubleOrNull()
-                        if (amount != null && amount > 0) {
-                            vm.recordPayment(paying!!.id, amount) { paying = null }
+                        if (amount != null && amount.isFinite() && amount > 0 && !savingPayment) {
+                            savingPayment = true
+                            vm.recordPayment(paying!!.id, amount) {
+                                savingPayment = false
+                                paying = null
+                            }
                         }
                     },
+                    enabled = !savingPayment,
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = Gold),
                 ) {
-                    Text("Save Payment", color = Base)
+                    Text(if (savingPayment) "Saving..." else "Save Payment", color = Base)
                 }
 
                 TextButton(

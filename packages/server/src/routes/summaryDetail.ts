@@ -52,8 +52,8 @@ export async function summaryDetailRoutes(app: FastifyInstance) {
         db
           .select({ ...getTableColumns(card_payments) })
           .from(card_payments)
-          .innerJoin(holders, eq(card_payments.holder_id, holders.id))
-          .where(eq(holders.user_id, userId)),
+          .innerJoin(cards, eq(card_payments.card_id, cards.id))
+          .where(eq(cards.user_id, userId)),
         db
           .select({ ...getTableColumns(assignments) })
           .from(assignments)
@@ -78,10 +78,14 @@ export async function summaryDetailRoutes(app: FastifyInstance) {
   app.get<{ Params: { cardId: string } }>('/card/:cardId', auth, async (req, reply) => {
     const userId = req.user.sub;
     const { cardId } = req.params;
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cardId)) {
+      return reply.code(400).send({ error: 'Invalid cardId' });
+    }
 
-    const card = await db.select().from(cards).where(eq(cards.id, cardId)).limit(1);
+    const userCards = await db.select().from(cards).where(eq(cards.user_id, userId));
+    const card = userCards.find((c) => c.id === cardId);
     // Ownership check before anything else — the cardId comes straight from the URL.
-    if (card.length === 0 || card[0].user_id !== userId) {
+    if (!card) {
       return reply.code(404).send({ error: 'Card not found' });
     }
 
@@ -89,7 +93,7 @@ export async function summaryDetailRoutes(app: FastifyInstance) {
 
     const detail = computeCardDetail({
       cardId,
-      billingCycleDay: card[0].billing_cycle_day,
+      billingCycleDay: card.billing_cycle_day,
       holders: ledger.holders,
       transactions: ledger.transactions,
       payments: ledger.payments,
@@ -100,11 +104,9 @@ export async function summaryDetailRoutes(app: FastifyInstance) {
 
     // Group-aware spend: cards sharing a limit report the group's usage, matching the way the
     // cards list and the utilisation ring already present a shared limit.
-    const groupId = card[0].shared_limit_with || cardId;
+    const groupId = card.shared_limit_with || cardId;
     const groupCardIds = new Set(
-      (await db.select().from(cards).where(eq(cards.user_id, userId)))
-        .filter((c) => c.id === groupId || c.shared_limit_with === groupId)
-        .map((c) => c.id),
+      userCards.filter((c) => c.id === groupId || c.shared_limit_with === groupId).map((c) => c.id),
     );
     if (groupCardIds.size === 0) groupCardIds.add(cardId);
 

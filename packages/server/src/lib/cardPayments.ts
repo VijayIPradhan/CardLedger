@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import {
   distributePayment,
   type CardPaymentAllocation,
@@ -14,7 +14,7 @@ import {
   replaceAllocations,
   type Tx,
 } from '../db/allocations.js';
-import { ownsHolder, resolveCardHolder } from './holders.js';
+import { isUuid, ownsHolder, resolveCardHolder } from './holders.js';
 
 /**
  * Card payments: one row per payment to a card's bank, applied to spend through
@@ -26,8 +26,8 @@ import { ownsHolder, resolveCardHolder } from './holders.js';
  * 3. allocations only name spend on the payment's own card;
  * 4. settlement (payments_received / is_paid) is recomputed in the same DB transaction.
  *
- * The transactions a payment touches are locked FOR UPDATE before their remaining amounts are
- * read, so two payments made at once cannot both claim the same unpaid balance.
+ * The transactions a payment touches are locked FOR UPDATE (in sorted UUID order to prevent
+ * deadlocks) before their remaining amounts are read.
  */
 
 export class CardPaymentError extends Error {
@@ -47,7 +47,16 @@ type AllocationSpec =
   | { transaction_ids: string[] }
   | Record<string, never>;
 
-const paise = (rupees: number | string) => Math.round(Number(rupees) * 100);
+/** Strict decimal-string / finite-number conversion to integer paise (avoids 1.005 * 100 drift). */
+function paise(rupees: number | string): number {
+  const s = typeof rupees === 'number' ? rupees.toFixed(2) : String(rupees).trim();
+  const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(s);
+  if (!m) return 0;
+  const sign = m[1] === '-' ? -1 : 1;
+  const whole = Number(m[2]);
+  const frac = (m[3] ?? '').padEnd(2, '0').slice(0, 2);
+  return sign * (whole * 100 + Number(frac));
+}
 
 /** A card payment in the transaction shape the clients list (`type: 'bill_payment'`). */
 export function billPaymentRow(p: CardPaymentWithAllocations) {
@@ -72,7 +81,7 @@ export function billPaymentRow(p: CardPaymentWithAllocations) {
     // Older clients read a single link; only meaningful when there is exactly one.
     linked_transaction_id: p.allocations.length === 1 ? p.allocations[0].transaction_id : null,
     allocations: p.allocations,
-    unallocated_amount: String(Math.max(0, paise(p.amount) - allocated) / 100),
+    unallocated_amount: (Math.max(0, paise(p.amount) - allocated) / 100).toFixed(2),
     raw_sms_encrypted: null,
     dedupe_hash: null,
     created_at: p.created_at,
@@ -85,6 +94,7 @@ export async function findCardPayment(
   userId: string,
   id: string,
 ): Promise<CardPaymentWithAllocations | null> {
+  if (!isUuid(id)) return null;
   const [row] = await db
     .select({ payment: card_payments })
     .from(card_payments)
@@ -118,7 +128,7 @@ export async function createCardPayment(
       .values({
         card_id: input.card_id,
         holder_id: holderId,
-        amount: String(input.amount),
+        amount: input.amount.toFixed(2),
         payment_date: input.payment_date,
         notes: input.notes || 'Bill Payment',
       })
@@ -135,43 +145,61 @@ export async function updateCardPayment(
   id: string,
   input: UpdateCardPaymentInput,
 ): Promise<CardPaymentWithAllocations> {
-  const existing = await findCardPayment(userId, id);
-  if (!existing) throw new CardPaymentError('Not found', 404);
-
-  const holderId = input.funded_by_holder_id
-    ? await payerFor(userId, existing.card_id, existing.payment_date, input.funded_by_holder_id)
-    : undefined;
-
-  const changes = {
-    ...(input.amount !== undefined && { amount: String(input.amount) }),
-    ...(input.payment_date !== undefined && { payment_date: input.payment_date }),
-    ...(input.notes !== undefined && { notes: input.notes }),
-    ...(holderId && { holder_id: holderId }),
-  };
+  if (!isUuid(id)) throw new CardPaymentError('Not found', 404);
 
   await db.transaction(async (tx) => {
-    // Lock the payment either way, so concurrent edits of its allocations queue up.
+    // Verify ownership and lock the payment row INSIDE the transaction before reading allocations.
+    const [owned] = await tx
+      .select({ id: card_payments.id })
+      .from(card_payments)
+      .innerJoin(cards, eq(card_payments.card_id, cards.id))
+      .where(and(eq(card_payments.id, id), eq(cards.user_id, userId)));
+    if (!owned) throw new CardPaymentError('Not found', 404);
+
+    const [current] = await tx
+      .select()
+      .from(card_payments)
+      .where(eq(card_payments.id, id))
+      .for('update');
+    const currentAllocations = (await loadAllocations([id], tx)).get(id) ?? [];
+
+    const holderId = input.funded_by_holder_id
+      ? await payerFor(
+          userId,
+          current.card_id,
+          input.payment_date ?? current.payment_date,
+          input.funded_by_holder_id,
+        )
+      : undefined;
+
+    const changes = {
+      ...(input.amount !== undefined && { amount: input.amount.toFixed(2) }),
+      ...(input.payment_date !== undefined && { payment_date: input.payment_date }),
+      ...(input.notes !== undefined && { notes: input.notes }),
+      ...(holderId && { holder_id: holderId }),
+    };
+
     const [payment] =
       Object.keys(changes).length > 0
         ? await tx.update(card_payments).set(changes).where(eq(card_payments.id, id)).returning()
-        : await tx.select().from(card_payments).where(eq(card_payments.id, id)).for('update');
-    const amount = Number(payment.amount);
+        : [current];
+    const amount = paise(payment.amount) / 100;
 
     let spec = specOf(input);
     if (!('allocations' in spec) && !('transaction_ids' in spec) && input.amount !== undefined) {
       // A payment wholly against one transaction stays wholly against it when its amount changes.
-      const [only] = existing.allocations;
-      if (existing.allocations.length === 1 && paise(only.amount) === paise(existing.amount)) {
+      const [only] = currentAllocations;
+      if (currentAllocations.length === 1 && paise(only.amount) === paise(current.amount)) {
         spec = { transaction_ids: [only.transaction_id] };
       }
     }
 
     if ('allocations' in spec || 'transaction_ids' in spec) {
-      const before = await allocatedTransactionIds(tx, id);
+      const before = currentAllocations.map((a) => a.transaction_id);
       const allocations = await planAllocations(tx, payment, amount, spec);
       await writeAllocations(tx, payment, allocations, before);
     } else {
-      const allocated = existing.allocations.reduce((sum, a) => sum + paise(a.amount), 0);
+      const allocated = currentAllocations.reduce((sum, a) => sum + paise(a.amount), 0);
       if (allocated > paise(amount)) {
         throw new CardPaymentError(
           `Payment is allocated ${(allocated / 100).toFixed(2)}; it cannot be less than that`,
@@ -184,19 +212,29 @@ export async function updateCardPayment(
 
 /** Deletes the payment; what it settled is recomputed from the allocations that remain. */
 export async function deleteCardPayment(userId: string, id: string): Promise<boolean> {
-  if (!(await findCardPayment(userId, id))) return false;
-  await db.transaction(async (tx) => {
+  if (!isUuid(id)) return false;
+  return db.transaction(async (tx) => {
+    const [owned] = await tx
+      .select({ id: card_payments.id })
+      .from(card_payments)
+      .innerJoin(cards, eq(card_payments.card_id, cards.id))
+      .where(and(eq(card_payments.id, id), eq(cards.user_id, userId)));
+    if (!owned) return false;
+    await tx
+      .select({ id: card_payments.id })
+      .from(card_payments)
+      .where(eq(card_payments.id, id))
+      .for('update');
     const affected = await allocatedTransactionIds(tx, id);
     await tx.delete(card_payments).where(eq(card_payments.id, id));
     await recomputeSettlement(tx, affected);
+    return true;
   });
-  return true;
 }
 
 /**
  * Older Android builds send a split payment as the full payment followed by one request per
- * share. A share is an allocation on that payment; an unlinked share (the "Unallocated" rest) is
- * already implied by the payment's amount.
+ * share. Merge inside a single locked transaction so concurrent shares never lose updates.
  */
 export async function addShareToPayment(
   userId: string,
@@ -205,16 +243,41 @@ export async function addShareToPayment(
   transactionId: string | undefined,
   amount: number,
 ): Promise<CardPaymentWithAllocations> {
-  const existing = await findCardPayment(userId, paymentId);
-  if (!existing || existing.card_id !== cardId) {
-    throw new CardPaymentError('Parent payment is not on this card');
-  }
-  if (!transactionId) return existing;
-  const merged = new Map(existing.allocations.map((a) => [a.transaction_id, Number(a.amount)]));
-  merged.set(transactionId, (merged.get(transactionId) ?? 0) + amount);
-  return updateCardPayment(userId, paymentId, {
-    allocations: [...merged].map(([transaction_id, a]) => ({ transaction_id, amount: a })),
+  if (!isUuid(paymentId)) throw new CardPaymentError('Parent payment is not on this card');
+
+  await db.transaction(async (tx) => {
+    const [owned] = await tx
+      .select({ id: card_payments.id })
+      .from(card_payments)
+      .innerJoin(cards, eq(card_payments.card_id, cards.id))
+      .where(and(eq(card_payments.id, paymentId), eq(cards.user_id, userId)));
+    if (!owned) throw new CardPaymentError('Parent payment is not on this card');
+
+    const [payment] = await tx
+      .select()
+      .from(card_payments)
+      .where(eq(card_payments.id, paymentId))
+      .for('update');
+    if (payment.card_id !== cardId) {
+      throw new CardPaymentError('Parent payment is not on this card');
+    }
+    if (!transactionId) return;
+
+    const currentAllocations = (await loadAllocations([paymentId], tx)).get(paymentId) ?? [];
+    const mergedPaise = new Map(currentAllocations.map((a) => [a.transaction_id, paise(a.amount)]));
+    mergedPaise.set(transactionId, (mergedPaise.get(transactionId) ?? 0) + paise(amount));
+
+    const spec: AllocationSpec = {
+      allocations: [...mergedPaise].map(([transaction_id, p]) => ({
+        transaction_id,
+        amount: p / 100,
+      })),
+    };
+    const before = currentAllocations.map((a) => a.transaction_id);
+    const planned = await planAllocations(tx, payment, paise(payment.amount) / 100, spec);
+    await writeAllocations(tx, payment, planned, before);
   });
+  return (await findCardPayment(userId, paymentId))!;
 }
 
 function specOf(input: {
@@ -245,7 +308,7 @@ async function payerFor(
 
 /**
  * Turns an allocation spec into concrete allocations, checking rules 1-3. Locks the named
- * transactions, and reads what each still owes net of every other payment's allocations.
+ * transactions in sorted UUID order to prevent deadlocks.
  */
 async function planAllocations(
   tx: Tx,
@@ -262,6 +325,7 @@ async function planAllocations(
   if (ids.length === 0) return [];
   if (new Set(ids).size !== ids.length) throw new CardPaymentError('A transaction is listed twice');
 
+  const sortedIds = [...ids].sort();
   const locked = await tx
     .select({
       id: transactions.id,
@@ -270,7 +334,8 @@ async function planAllocations(
       type: transactions.type,
     })
     .from(transactions)
-    .where(inArray(transactions.id, ids))
+    .where(inArray(transactions.id, sortedIds))
+    .orderBy(asc(transactions.id))
     .for('update');
   const byId = new Map(locked.map((t) => [t.id, t]));
   for (const tid of ids) {

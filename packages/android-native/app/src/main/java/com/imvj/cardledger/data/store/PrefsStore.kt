@@ -5,6 +5,9 @@ import androidx.datastore.preferences.core.*
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.security.MessageDigest
+import java.security.SecureRandom
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 
 class PrefsStore(private val context: Context) {
     private val ds get() = prefsDataStore(context)
@@ -18,14 +21,49 @@ class PrefsStore(private val context: Context) {
     private val PROCESSED_HASHES = stringSetPreferencesKey("cl_processed_hashes")
     private val COLLECTED_CARDS = stringSetPreferencesKey("cl_collected_cards")
 
+    private fun pbkdf2Hash(pin: String, salt: ByteArray, iterations: Int = 100_000): String {
+        val spec = PBEKeySpec(pin.toCharArray(), salt, iterations, 256)
+        val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+        val derived = factory.generateSecret(spec).encoded
+        val saltHex = salt.joinToString("") { "%02x".format(it) }
+        val hashHex = derived.joinToString("") { "%02x".format(it) }
+        return "pbkdf2\$$iterations\$$saltHex\$$hashHex"
+    }
+
     private fun hash(pin: String): String {
+        val salt = ByteArray(16)
+        SecureRandom().nextBytes(salt)
+        return pbkdf2Hash(pin, salt)
+    }
+
+    private fun legacyHash(pin: String): String {
         val md = MessageDigest.getInstance("SHA-256")
         return md.digest((pin + "cl-salt-v1").toByteArray()).joinToString("") { "%02x".format(it) }
     }
 
+    private fun hexToBytes(hex: String): ByteArray =
+        ByteArray(hex.length / 2) { i -> hex.substring(i * 2, i * 2 + 2).toInt(16).toByte() }
+
     suspend fun isPinSet(): Boolean = ds.data.map { it[PIN] != null }.first()
     suspend fun setPin(pin: String) { ds.edit { it[PIN] = hash(pin) } }
-    suspend fun verifyPin(pin: String): Boolean = ds.data.map { it[PIN] == hash(pin) }.first()
+    suspend fun verifyPin(pin: String): Boolean {
+        val stored = ds.data.map { it[PIN] }.first() ?: return false
+        return if (stored.startsWith("pbkdf2$")) {
+            val parts = stored.split('$')
+            if (parts.size != 4) return false
+            val iterations = parts[1].toIntOrNull() ?: return false
+            val salt = hexToBytes(parts[2])
+            MessageDigest.isEqual(
+                pbkdf2Hash(pin, salt, iterations).toByteArray(),
+                stored.toByteArray(),
+            )
+        } else {
+            val matched = MessageDigest.isEqual(legacyHash(pin).toByteArray(), stored.toByteArray())
+            // Transparently upgrade legacy hash to salted PBKDF2 on successful unlock
+            if (matched) setPin(pin)
+            matched
+        }
+    }
 
     suspend fun biometricEnabled(): Boolean = ds.data.map { it[BIO] ?: true }.first()
     suspend fun setBiometric(v: Boolean) { ds.edit { it[BIO] = v } }
@@ -53,6 +91,17 @@ class PrefsStore(private val context: Context) {
             } else {
                 prefs[COLLECTED_CARDS] = current + cardId
             }
+        }
+    }
+
+    /** Clears all account-specific preferences and cached SMS data on logout. */
+    suspend fun clearUserState() {
+        ds.edit { prefs ->
+            prefs.remove(PIN)
+            prefs.remove(REVIEW_QUEUE)
+            prefs.remove(PROCESSED_HASHES)
+            prefs.remove(COLLECTED_CARDS)
+            prefs.remove(SMS_SETUP)
         }
     }
 }

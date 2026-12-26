@@ -31,8 +31,20 @@ fun ChangePinScreen(nav: NavHostController) {
     val c = app().container
     val scope = rememberCoroutineScope()
     var pinSet by remember { mutableStateOf(true) }
+    var step by remember { mutableStateOf(0) } // 0=verify current, 1=new pin, 2=confirm
+    var pendingNewPin by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) { pinSet = c.prefsStore.isPinSet() }
+    LaunchedEffect(Unit) {
+        pinSet = c.prefsStore.isPinSet()
+        step = if (pinSet) 0 else 1
+    }
+
+    val label = when (step) {
+        0 -> "Enter current PIN"
+        1 -> "Enter a new 6-digit PIN"
+        else -> "Confirm your new 6-digit PIN"
+    }
 
     Scaffold(
         topBar = {
@@ -52,10 +64,33 @@ fun ChangePinScreen(nav: NavHostController) {
                 .padding(innerPadding),
             contentAlignment = Alignment.Center,
         ) {
-            PinPad(label = "Enter a new 6-digit PIN") { pin ->
+            PinPad(label = label, error = error) { pin ->
                 scope.launch {
-                    c.prefsStore.setPin(pin)
-                    nav.popBackStack()
+                    when (step) {
+                        0 -> {
+                            if (c.prefsStore.verifyPin(pin)) {
+                                error = null
+                                step = 1
+                            } else {
+                                error = "Current PIN is incorrect"
+                            }
+                        }
+                        1 -> {
+                            pendingNewPin = pin
+                            error = null
+                            step = 2
+                        }
+                        else -> {
+                            if (pin == pendingNewPin) {
+                                c.prefsStore.setPin(pin)
+                                nav.popBackStack()
+                            } else {
+                                error = "PINs did not match — try again"
+                                pendingNewPin = null
+                                step = 1
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -1,6 +1,7 @@
 package com.imvj.cardledger.data.net
 
 import android.util.Log
+import com.imvj.cardledger.BuildConfig
 import com.imvj.cardledger.domain.detectNetwork
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -38,7 +39,7 @@ suspend fun lookupBin(bin: String): BinInfo = withContext(Dispatchers.IO) {
         val type = json["type"]?.jsonPrimitive?.content?.replaceFirstChar { it.uppercase() }
         BinInfo(network, bank, type)
     } catch (e: Exception) {
-        Log.w(TAG, "BIN lookup failed for $clean", e)
+        if (BuildConfig.DEBUG) Log.w(TAG, "BIN lookup failed", e)
         local
     }
 }

@@ -1,19 +1,23 @@
 package com.imvj.cardledger
 
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.fragment.app.FragmentActivity
-import androidx.lifecycle.DefaultLifecycleObserver
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.ProcessLifecycleOwner
-import com.imvj.cardledger.ui.lock.AppLock
 import com.imvj.cardledger.ui.nav.AppNav
 import com.imvj.cardledger.ui.theme.CardLedgerTheme
 
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        
+
+        if (!BuildConfig.DEBUG) {
+            window.setFlags(
+                WindowManager.LayoutParams.FLAG_SECURE,
+                WindowManager.LayoutParams.FLAG_SECURE,
+            )
+        }
+
         // Request highest available refresh rate for smoothest animations
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
             window.let { win ->
@@ -32,10 +36,6 @@ class MainActivity : FragmentActivity() {
             }
         }
 
-        ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
-            override fun onStop(owner: LifecycleOwner) { AppLock.onBackground() }
-            override fun onStart(owner: LifecycleOwner) { AppLock.onForeground() }
-        })
         setContent { CardLedgerTheme { AppNav() } }
     }
 }

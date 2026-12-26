@@ -16,19 +16,23 @@ class AuthRepository(private val api: ApiService) {
         call { api.loginWithGoogle(GoogleLoginRequest(idToken)).token }
 }
 
+private fun ensureSuccess(res: retrofit2.Response<Unit>) {
+    if (!res.isSuccessful) throw HttpException(res)
+}
+
 class CardRepository(private val api: ApiService) {
     suspend fun list() = call { api.getCards() }
     suspend fun get(id: String) = call { api.getCard(id) }
     suspend fun create(b: CreateCardDto) = call { api.createCard(b) }
     suspend fun update(id: String, b: CreateCardDto) = call { api.updateCard(id, b) }
-    suspend fun delete(id: String) = call { api.deleteCard(id); Unit }
+    suspend fun delete(id: String) = call { ensureSuccess(api.deleteCard(id)) }
 }
 
 class HolderRepository(private val api: ApiService) {
     suspend fun list() = call { api.getHolders() }
     suspend fun create(b: CreateHolderDto) = call { api.createHolder(b) }
     suspend fun update(id: String, b: CreateHolderDto) = call { api.updateHolder(id, b) }
-    suspend fun delete(id: String) = call { api.deleteHolder(id); Unit }
+    suspend fun delete(id: String) = call { ensureSuccess(api.deleteHolder(id)) }
 }
 
 class AssignmentRepository(private val api: ApiService) {
@@ -39,7 +43,7 @@ class AssignmentRepository(private val api: ApiService) {
         val today = java.time.LocalDate.now().toString()
         api.updateAssignment(id, UpdateAssignmentDto(returned_date = today))
     }
-    suspend fun delete(id: String) = call { api.deleteAssignment(id); Unit }
+    suspend fun delete(id: String) = call { ensureSuccess(api.deleteAssignment(id)) }
 }
 
 class TransactionRepository(private val api: ApiService) {
@@ -47,7 +51,7 @@ class TransactionRepository(private val api: ApiService) {
     suspend fun create(b: CreateTransactionDto) = call { api.createTransaction(b) }
     suspend fun createCardPayment(b: CreateCardPaymentDto) = call { api.createCardPayment(b) }
     suspend fun update(id: String, b: UpdateTransactionDto) = call { api.updateTransaction(id, b) }
-    suspend fun delete(id: String) = call { api.deleteTransaction(id); Unit }
+    suspend fun delete(id: String) = call { ensureSuccess(api.deleteTransaction(id)) }
 }
 
 class MetadataRepository(private val api: ApiService) {
@@ -57,7 +61,7 @@ class MetadataRepository(private val api: ApiService) {
 class PaymentRepository(private val api: ApiService) {
     suspend fun list(holderId: String? = null) = call { api.getPayments(holderId) }
     suspend fun create(b: CreatePaymentDto) = call { api.createPayment(b) }
-    suspend fun deleteByTransactionId(txnId: String) = call { api.deletePaymentByTransaction(txnId); Unit }
+    suspend fun deleteByTransactionId(txnId: String) = call { ensureSuccess(api.deletePaymentByTransaction(txnId)) }
 }
 
 /**

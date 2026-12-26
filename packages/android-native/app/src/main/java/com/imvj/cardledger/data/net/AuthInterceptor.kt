@@ -10,11 +10,16 @@ import okhttp3.Response
  */
 class AuthInterceptor(private val tokenProvider: () -> String?) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
+        val original = chain.request()
+        val path = original.url.encodedPath
+        val isPublicAuth = path.endsWith("/auth/login") ||
+            path.endsWith("/auth/register") ||
+            path.endsWith("/auth/google")
         val token = tokenProvider()
-        val req = if (token != null)
-            chain.request().newBuilder().addHeader("Authorization", "Bearer $token").build()
+        val req = if (!isPublicAuth && token != null)
+            original.newBuilder().addHeader("Authorization", "Bearer $token").build()
         else
-            chain.request()
+            original
         return chain.proceed(req)
     }
 }

@@ -11,17 +11,19 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 @Serializable
 data class ReviewItem(val id: String, val parse: ParseResult, val cardId: String?)
 
 class ReviewStore(private val prefs: PrefsStore, private val scope: CoroutineScope) {
     val queue = MutableStateFlow<List<ReviewItem>>(emptyList())
+    private val persistMutex = Mutex()
 
     /**
      * Committed hashes — only items that were truly imported or queued.
      * This set is persisted and checked before processing SMS.
-     * It does NOT include hashes for skipped OTP messages (which caused the bloat bug).
      */
     private val _committedHashes = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
     val committedHashes: Set<String> get() = _committedHashes
@@ -29,7 +31,7 @@ class ReviewStore(private val prefs: PrefsStore, private val scope: CoroutineSco
     suspend fun init() {
         val hashes = prefs.getProcessedHashes()
         _committedHashes.addAll(hashes)
-        
+
         val json = prefs.getReviewQueueJson()
         if (json.isNotBlank() && json != "[]") {
             try {
@@ -52,28 +54,42 @@ class ReviewStore(private val prefs: PrefsStore, private val scope: CoroutineSco
         _committedHashes.add(h)
         persistHashes()
     }
-    
-    fun remove(id: String) { 
+
+    fun remove(id: String) {
         queue.update { list -> list.filterNot { it.id == id } }
         persistQueue()
     }
-    
+
+    suspend fun clear() {
+        persistMutex.withLock {
+            queue.value = emptyList()
+            _committedHashes.clear()
+            prefs.setProcessedHashes(emptySet())
+            prefs.setReviewQueueJson("[]")
+        }
+    }
+
     private fun persist() {
         persistHashes()
         persistQueue()
     }
-    
+
     private fun persistHashes() {
-        scope.launch { prefs.setProcessedHashes(_committedHashes.toSet()) }
+        scope.launch {
+            persistMutex.withLock {
+                prefs.setProcessedHashes(_committedHashes.toSet())
+            }
+        }
     }
-    
+
     private fun persistQueue() {
-        val currentQueue = queue.value
-        scope.launch { 
-            try {
-                prefs.setReviewQueueJson(Json.encodeToString(currentQueue))
-            } catch (e: Exception) {
-                e.printStackTrace()
+        scope.launch {
+            persistMutex.withLock {
+                try {
+                    prefs.setReviewQueueJson(Json.encodeToString(queue.value))
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
             }
         }
     }

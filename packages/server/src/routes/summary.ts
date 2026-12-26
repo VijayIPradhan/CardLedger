@@ -82,8 +82,8 @@ export async function summaryRoutes(app: FastifyInstance) {
     const userCardPayments = await db
       .select()
       .from(card_payments)
-      .innerJoin(holders, eq(card_payments.holder_id, holders.id))
-      .where(eq(holders.user_id, userId))
+      .innerJoin(cards, eq(card_payments.card_id, cards.id))
+      .where(eq(cards.user_id, userId))
       .orderBy(desc(card_payments.payment_date));
 
     // ── 1. Spend by Card ──

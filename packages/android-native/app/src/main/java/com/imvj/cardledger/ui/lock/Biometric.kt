@@ -10,7 +10,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 enum class BioResult { SUCCESS, FALLBACK, UNAVAILABLE }
 
 fun biometricAvailable(activity: FragmentActivity): Boolean =
-    BiometricManager.from(activity).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS
+    BiometricManager.from(activity).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
 
 suspend fun authenticate(activity: FragmentActivity): BioResult {
     if (!biometricAvailable(activity)) return BioResult.UNAVAILABLE
@@ -28,7 +28,7 @@ suspend fun authenticate(activity: FragmentActivity): BioResult {
             BiometricPrompt.PromptInfo.Builder()
                 .setTitle("Unlock CardLedger")
                 .setNegativeButtonText("Use PIN")
-                .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK)
+                .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
                 .build()
         )
     }

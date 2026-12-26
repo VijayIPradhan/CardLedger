@@ -266,36 +266,30 @@ export default function HomeScreen() {
               .filter((t) => subKeywords.some((kw) => t.merchant.toLowerCase().includes(kw)))
               .slice(0, 4);
 
-            const displaySubs =
-              detectedSubs.length > 0
-                ? detectedSubs.map((t) => ({
-                    name: t.merchant,
-                    amount: Number(t.amount),
-                    cardName: cardList.find((c) => c.id === t.card_id)?.nickname || 'Card',
-                  }))
-                : [
-                    {
-                      name: 'Netflix Premium 4K',
-                      amount: 649,
-                      cardName: cardList[0]?.nickname || 'Primary Card',
-                    },
-                    {
-                      name: 'Amazon Prime Annual / 12',
-                      amount: 125,
-                      cardName: cardList[0]?.nickname || 'Primary Card',
-                    },
-                    {
-                      name: 'Apple iCloud+ 200GB',
-                      amount: 219,
-                      cardName: cardList[1]?.nickname || 'Secondary Card',
-                    },
-                    {
-                      name: 'Spotify Duo Plan',
-                      amount: 149,
-                      cardName: cardList[0]?.nickname || 'Primary Card',
-                    },
-                  ];
+            const displaySubs = detectedSubs.map((t) => ({
+              name: t.merchant,
+              amount: Number(t.amount),
+              cardName: cardList.find((c) => c.id === t.card_id)?.nickname || 'Card',
+            }));
             const totalMonthlyBurn = displaySubs.reduce((acc, s) => acc + s.amount, 0);
+
+            if (displaySubs.length === 0) {
+              return (
+                <div className="p-4 rounded-2xl bg-surface border border-elevated shadow-lg space-y-2">
+                  <div className="flex justify-between items-center">
+                    <span className="text-xs font-bold text-rose-400 flex items-center gap-1.5">
+                      <span>🔄</span> SILENT LEAKS & SUBSCRIPTION RADAR
+                    </span>
+                    <span className="text-[10px] bg-elevated text-muted px-2 py-0.5 rounded font-bold">
+                      0 DETECTED
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-muted leading-relaxed">
+                    No recurring subscription charges detected in your transactions yet.
+                  </p>
+                </div>
+              );
+            }
 
             return (
               <div className="p-4 rounded-2xl bg-surface border border-elevated shadow-lg space-y-3">
