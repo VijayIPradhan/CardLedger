@@ -32,7 +32,7 @@ jobs:
     env:
       POSTGRES_URL: postgresql://cardledger:cardledger_ci_only@localhost:5432/cardledger
       JWT_SECRET: ci-only-secret-at-least-32-characters-long-12345
-      DEFAULT_PASSWORD: ci-test-password-1234
+      DEFAULT_PASSWORD: changeme123
       NODE_ENV: test
 
     steps:
@@ -55,7 +55,9 @@ jobs:
         run: pnpm --filter @cardledger/shared test
 
       - name: Run DB migrations & seed
-        run: pnpm --filter @cardledger/server db:migrate
+        run: |
+          pnpm --filter @cardledger/server db:migrate
+          pnpm --filter @cardledger/server exec node -e "import('./dist/db/seed.js').then(m => m.seed()).then(() => process.exit(0))"
 
       - name: Test server package
         run: pnpm --filter @cardledger/server test
