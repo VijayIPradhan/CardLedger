@@ -129,7 +129,11 @@ describe('bill payments with allocations', () => {
 
     const rows = await billRows();
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ id: paymentId, amount: '3500.00', unallocated_amount: '500' });
+    expect(rows[0]).toMatchObject({
+      id: paymentId,
+      amount: '3500.00',
+      unallocated_amount: '500.00',
+    });
   });
 
   it('the card balance counts the payment once', async () => {

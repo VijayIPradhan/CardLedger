@@ -155,11 +155,13 @@ export async function transactionRoutes(app: FastifyInstance) {
     if (funded_by_holder_id && !(await ownsHolder(userId, funded_by_holder_id))) {
       return reply.status(404).send({ error: 'Holder not found' });
     }
-    if (
-      linked_transaction_id &&
-      !(await ownsTransaction(userId, linked_transaction_id, parsed.data.card_id))
-    ) {
-      return reply.status(404).send({ error: 'Linked transaction not found on this card' });
+    if (linked_transaction_id) {
+      if (!(await ownsTransaction(userId, linked_transaction_id))) {
+        return reply.status(404).send({ error: 'Linked transaction not found' });
+      }
+      if (!(await ownsTransaction(userId, linked_transaction_id, parsed.data.card_id))) {
+        return reply.status(400).send({ error: 'Linked transaction is not on this card' });
+      }
     }
 
     let holderId = holderOverride ?? null;
