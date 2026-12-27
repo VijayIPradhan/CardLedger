@@ -205,12 +205,12 @@ fun CardDetailScreen(nav: NavHostController, cardId: String) {
                         }
                         if (daysToStmt < daysToDue) {
                             Text(
-                                "⚡ Statement Date in $daysToStmt days (Day $cycleDay)! Pay down your ₹${s.totalSpend.toLong()} balance before statement generation so 0% utilization is reported to CIBIL/Experian!",
+                                "⚡ Statement Date in $daysToStmt days (Day $cycleDay)! Pay down your ${money(s.totalSpend)} balance before statement generation so 0% utilization is reported to CIBIL/Experian!",
                                 color = OnDark, fontSize = 12.sp, lineHeight = 16.sp
                             )
                         } else {
                             Text(
-                                "⚠️ Statement Generated! Pay your due balance of ₹${s.totalSpend.toLong()} before Day $dueDay (in $daysToDue days) to avoid late fees and interest!",
+                                "⚠️ Statement Generated! Pay your due balance of ${money(s.totalSpend)} before Day $dueDay (in $daysToDue days) to avoid late fees and interest!",
                                 color = Warning, fontSize = 12.sp, lineHeight = 16.sp
                             )
                         }
@@ -1499,16 +1499,16 @@ fun CardDetailScreen(nav: NavHostController, cardId: String) {
                                 ) {
                                     Column {
                                         Text("Payment Amount", color = Muted, fontSize = 11.sp)
-                                        Text("₹${money(paymentAmt)}", color = OnDark, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                        Text(money(paymentAmt), color = OnDark, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                                     }
                                     Column(horizontalAlignment = Alignment.End) {
                                         Text("Selected Total", color = Muted, fontSize = 11.sp)
-                                        Text("₹${money(selectedTotal)}", color = Gold, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                        Text(money(selectedTotal), color = Gold, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                                     }
                                     Column(horizontalAlignment = Alignment.End) {
                                         Text(if (remainingPayment >= 0) "Remaining" else "Over", color = Muted, fontSize = 11.sp)
                                         Text(
-                                            "₹${money(kotlin.math.abs(remainingPayment))}",
+                                            money(kotlin.math.abs(remainingPayment)),
                                             color = if (remainingPayment >= 0) Success else Danger,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 14.sp
@@ -1562,9 +1562,9 @@ fun CardDetailScreen(nav: NavHostController, cardId: String) {
                                             Text(spend.txn_date, color = Muted, fontSize = 11.sp)
                                         }
                                         Column(horizontalAlignment = Alignment.End) {
-                                            Text("₹${money(spend.amount.toDoubleOrNull() ?: 0.0)}", color = if (canSelect) OnDark else Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                            Text(money(spend.amount.toDoubleOrNull() ?: 0.0), color = if (canSelect) OnDark else Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                             if (remaining < (spend.amount.toDoubleOrNull() ?: 0.0)) {
-                                                Text("Remaining: ₹${money(remaining)}", color = Gold, fontSize = 10.sp)
+                                                Text("Remaining: ${money(remaining)}", color = Gold, fontSize = 10.sp)
                                             }
                                         }
                                     }
@@ -1618,7 +1618,7 @@ fun CardDetailScreen(nav: NavHostController, cardId: String) {
             var collecting by remember { mutableStateOf(false) }
             val totalCollected = s.collectedByTransaction[txn.id] ?: 0.0
             val remaining = maxOf(0.0, (txn.amount.toDoubleOrNull() ?: 0.0) - totalCollected)
-            LaunchedEffect(txn) { amountStr = if (remaining > 0) remaining.toString() else "" }
+            LaunchedEffect(txn) { amountStr = if (remaining > 0) money(remaining).replace("₹", "").replace(",", "") else "" }
 
             ModalBottomSheet(onDismissRequest = { showCollectSheet = null }, containerColor = Surface1) {
                 Column(Modifier.padding(24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {

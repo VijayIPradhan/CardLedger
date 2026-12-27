@@ -1,5 +1,6 @@
 import type { Transaction, Holder } from '@cardledger/shared';
 import { TransactionRow } from './TransactionRow.js';
+import { formatInr } from '../lib/money.js';
 
 interface BillingCycleGroupProps {
   label: string;
@@ -13,7 +14,7 @@ export function BillingCycleGroup({ label, transactions, holderMap }: BillingCyc
     <div className="mb-6">
       <div className="flex justify-between items-center mb-3">
         <p className="text-xs text-muted uppercase tracking-widest">{label}</p>
-        <p className="text-sm font-semibold text-gold">₹{total.toLocaleString('en-IN')}</p>
+        <p className="text-sm font-semibold text-gold">{formatInr(total)}</p>
       </div>
       {transactions.map((txn, i) => (
         <TransactionRow

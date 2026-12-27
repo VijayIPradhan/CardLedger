@@ -5,6 +5,7 @@ import { SpendRing } from './SpendRing.js';
 import { DueDateChip } from './DueDateChip.js';
 import { HolderBadge } from './HolderBadge.js';
 import { networkLogo } from '../lib/networkLogo.js';
+import { formatInr } from '../lib/money.js';
 
 const NETWORK_COLORS: Record<string, string> = {
   Visa: 'from-[#1a237e] to-[#283593]',
@@ -110,7 +111,7 @@ export function CardTile({ card, holder, cycleSpend, limitRank, onClick }: CardT
               limit={Number(card.credit_limit)}
               percentText={`${Number(card.credit_limit) > 0 ? Math.round((cycleSpend / Number(card.credit_limit)) * 100) : 0}%`}
             />
-            <p className="text-[10px] text-white/60">₹{cycleSpend.toLocaleString('en-IN')}</p>
+            <p className="text-[10px] text-white/60">{formatInr(cycleSpend)}</p>
           </div>
         </div>
       </div>

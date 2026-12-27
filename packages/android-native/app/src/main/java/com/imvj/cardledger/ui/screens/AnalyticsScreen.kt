@@ -341,9 +341,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.shieldTabContent(s: H
                     )
                     Text(
                         when {
-                            info.pct < 30 -> "You can spend ₹${info.headroom30.toLong()} more before reaching the 30% safe threshold."
-                            info.pct <= 50 -> "30% breached! You have ₹${info.headroom50.toLong()} remaining before hitting 50% utilization."
-                            else -> "High utilization! Pay down ₹${(info.spend - info.max30).toLong()} to return to the 30% safe zone."
+                            info.pct < 30 -> "You can spend ${money(info.headroom30)} more before reaching the 30% safe threshold."
+                            info.pct <= 50 -> "30% breached! You have ${money(info.headroom50)} remaining before hitting 50% utilization."
+                            else -> "High utilization! Pay down ${money(info.spend - info.max30)} to return to the 30% safe zone."
                         },
                         color = when {
                             info.pct < 30 -> Success

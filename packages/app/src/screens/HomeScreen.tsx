@@ -13,6 +13,7 @@ import { useTransactions } from '../data/hooks/useTransactions.js';
 import { useSummary } from '../data/hooks/useDashboard.js';
 import { useUiStore } from '../store/uiStore.js';
 import type { Card, Holder, Transaction, Assignment } from '@cardledger/shared';
+import { formatInr } from '../lib/money.js';
 
 export default function HomeScreen() {
   const nav = useNavigate();
@@ -160,9 +161,7 @@ export default function HomeScreen() {
                 <p className="text-[11px] font-extrabold tracking-widest text-muted uppercase">
                   NET POSITION
                 </p>
-                <p className="text-3xl font-black text-on-dark mt-0.5">
-                  ₹{netPosition.toLocaleString('en-IN')}
-                </p>
+                <p className="text-3xl font-black text-on-dark mt-0.5">{formatInr(netPosition)}</p>
               </div>
               <span className="text-xs font-bold text-gold bg-gold/10 px-2.5 py-1 rounded-full border border-gold/30 flex items-center gap-1 group-hover:scale-105 transition-transform">
                 <span>📊</span> Analytics ➔
@@ -172,9 +171,7 @@ export default function HomeScreen() {
             <div className="grid grid-cols-3 gap-2 pt-3 border-t border-elevated/80 text-center">
               <div className="p-2 rounded-xl bg-base/50">
                 <p className="text-[10px] text-muted">Total Spend</p>
-                <p className="text-sm font-bold text-on-dark mt-0.5">
-                  ₹{total.spend.toLocaleString('en-IN')}
-                </p>
+                <p className="text-sm font-bold text-on-dark mt-0.5">{formatInr(total.spend)}</p>
                 <p className="text-[9px] text-muted">{Math.round(total.percent)}% utilized</p>
               </div>
               <div className="p-2 rounded-xl bg-base/50">
@@ -182,7 +179,7 @@ export default function HomeScreen() {
                 <p
                   className={`text-sm font-bold mt-0.5 ${totalToCollect > 0 ? 'text-gold' : 'text-emerald-400'}`}
                 >
-                  ₹{totalToCollect.toLocaleString('en-IN')}
+                  {formatInr(totalToCollect)}
                 </p>
                 <p className="text-[9px] text-muted">From friends</p>
               </div>
@@ -191,7 +188,7 @@ export default function HomeScreen() {
                 <p
                   className={`text-sm font-bold mt-0.5 ${total.spend > 0 ? 'text-rose-400' : 'text-on-dark'}`}
                 >
-                  ₹{total.spend.toLocaleString('en-IN')}
+                  {formatInr(total.spend)}
                 </p>
                 <p className="text-[9px] text-muted">Total debt</p>
               </div>
@@ -298,7 +295,7 @@ export default function HomeScreen() {
                     <span>🔄</span> SILENT LEAKS & SUBSCRIPTION RADAR
                   </span>
                   <span className="text-[10px] bg-rose-500/10 text-rose-400 px-2 py-0.5 rounded font-bold border border-rose-500/30">
-                    ₹{totalMonthlyBurn.toLocaleString('en-IN')}/mo BURN
+                    {formatInr(totalMonthlyBurn)}/mo BURN
                   </span>
                 </div>
                 <p className="text-[11px] text-muted leading-relaxed">
@@ -316,7 +313,9 @@ export default function HomeScreen() {
                         <span className="text-xs font-bold text-on-dark truncate max-w-[90px]">
                           {sub.name}
                         </span>
-                        <span className="text-xs font-black text-rose-400">₹{sub.amount}</span>
+                        <span className="text-xs font-black text-rose-400">
+                          {formatInr(sub.amount)}
+                        </span>
                       </div>
                       <span className="text-[10px] text-muted mt-1 truncate">
                         💳 {sub.cardName}
@@ -397,9 +396,7 @@ export default function HomeScreen() {
                 {holderMap[t.holder_id_at_time]?.name ?? '—'} · {t.txn_date.slice(5)}
               </p>
             </div>
-            <span className="text-sm text-danger">
-              −₹{Number(t.amount).toLocaleString('en-IN')}
-            </span>
+            <span className="text-sm text-danger">−{formatInr(t.amount)}</span>
           </div>
         ))}
       </div>

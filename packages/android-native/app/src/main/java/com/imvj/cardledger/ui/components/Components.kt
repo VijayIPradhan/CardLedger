@@ -30,14 +30,24 @@ import androidx.compose.material3.Surface
 import com.imvj.cardledger.data.net.PaymentDto
 import com.imvj.cardledger.data.net.TransactionDto
 import com.imvj.cardledger.ui.theme.*
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.text.NumberFormat
 import java.util.Locale
 
-fun money(v: Double): String =
-    "₹" + NumberFormat.getNumberInstance(Locale("en", "IN")).format(Math.round(v))
+fun money(v: Double): String {
+    val safe = if (v.isFinite()) v else 0.0
+    val rounded = BigDecimal.valueOf(safe).setScale(2, RoundingMode.HALF_UP)
+    val normalized = if (rounded.compareTo(BigDecimal.ZERO) == 0) BigDecimal.ZERO.setScale(2) else rounded
+    val nf = NumberFormat.getNumberInstance(Locale("en", "IN")).apply {
+        minimumFractionDigits = 2
+        maximumFractionDigits = 2
+    }
+    return "₹" + nf.format(normalized)
+}
 
 /**
- * Money that carries its direction. `money(-1740)` renders "₹-1,740", burying the sign between
+ * Money that carries its direction. `money(-1740)` renders "₹-1,740.00", burying the sign between
  * the symbol and the digits where it is easy to miss on a figure that is meant to read as a
  * shortfall; this puts it in front and marks a credit explicitly.
  */

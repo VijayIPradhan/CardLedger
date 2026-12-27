@@ -455,7 +455,7 @@ fun HomeScreen(nav: NavHostController, vm: HomeViewModel) {
                                             Text("SILENT LEAKS RADAR", color = Danger, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
                                         }
                                         Surface(shape = RoundedCornerShape(4.dp), color = DangerSubtle) {
-                                            Text("₹${totalMonthlyBurn.toLong()}/mo BURN", color = Danger, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                            Text("${money(totalMonthlyBurn)}/mo BURN", color = Danger, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                                         }
                                     }
                                     Text(
@@ -474,7 +474,7 @@ fun HomeScreen(nav: NavHostController, vm: HomeViewModel) {
                                                     ) {
                                                         Row(Modifier.padding(10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                                             Text(name.take(13), color = OnDark, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                                            Text("₹${amt.toLong()}", color = Danger, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                            Text(money(amt), color = Danger, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                                         }
                                                     }
                                                 }
