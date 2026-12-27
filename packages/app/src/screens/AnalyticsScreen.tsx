@@ -7,6 +7,7 @@ import { useHolders } from '../data/hooks/useHolders.js';
 import { useTransactions } from '../data/hooks/useTransactions.js';
 import { useSummary } from '../data/hooks/useDashboard.js';
 import type { Card, Holder, Transaction } from '@cardledger/shared';
+import { formatInr as money } from '../lib/money.js';
 
 const TABS = [
   { id: 'shield', label: '🛡️ 30% Shield' },
@@ -15,10 +16,6 @@ const TABS = [
   { id: 'recovery', label: '🤝 Recovery' },
   { id: 'insights', label: '📊 Insights' },
 ];
-
-function money(n: number): string {
-  return '₹' + Math.round(n).toLocaleString('en-IN');
-}
 
 function calculateInterestFreeDays(cycleDay: number): number {
   const today = new Date();
@@ -582,7 +579,7 @@ export default function AnalyticsScreen() {
                         {owed > 0 && (
                           <button
                             onClick={() => {
-                              const msg = `Hey ${friend.holderName}! 🌟 Here is your CardLedger batch payment summary: Total Volume: ₹${friendExpenses.toLocaleString('en-IN')}, Paid: ₹${friendPaid.toLocaleString('en-IN')}, Outstanding Balance: ₹${owed.toLocaleString('en-IN')}. Please pay when convenient! 🙏`;
+                              const msg = `Hey ${friend.holderName}! 🌟 Here is your CardLedger batch payment summary: Total Volume: ${money(friendExpenses)}, Paid: ${money(friendPaid)}, Outstanding Balance: ${money(owed)}. Please pay when convenient! 🙏`;
                               navigator.clipboard.writeText(msg);
                               alert(
                                 `Copied WhatsApp Summary for ${friend.holderName} to clipboard!`,

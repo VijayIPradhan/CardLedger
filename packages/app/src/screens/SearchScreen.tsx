@@ -8,6 +8,7 @@ import { useTransactions } from '../data/hooks/useTransactions.js';
 import { usePayments } from '../data/hooks/usePayments.js';
 import type { Card, Holder, Transaction, Payment } from '@cardledger/shared';
 import { motion } from 'framer-motion';
+import { formatInr } from '../lib/money.js';
 
 export default function SearchScreen() {
   const [query, setQuery] = useState('');
@@ -124,7 +125,7 @@ export default function SearchScreen() {
                     </p>
                   </div>
                   <p className="text-sm font-semibold text-accent ml-4">
-                    +₹{Number(item.amount).toLocaleString('en-IN')}
+                    +{formatInr(item.amount)}
                   </p>
                 </motion.div>
               ) : (

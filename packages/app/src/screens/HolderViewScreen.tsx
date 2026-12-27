@@ -16,6 +16,7 @@ import { useCreatePayment } from '../data/hooks/usePayments.js';
 import { useHolderDetails } from '../data/hooks/useDashboard.js';
 import { useUiStore } from '../store/uiStore.js';
 import type { Holder, Card } from '@cardledger/shared';
+import { formatInr } from '../lib/money.js';
 
 export default function HolderViewScreen() {
   const { data: holders = [] } = useHolders();
@@ -155,7 +156,7 @@ export default function HolderViewScreen() {
                   <p
                     className={`font-semibold ${outstanding > 0 ? 'text-gold' : 'text-green-500'}`}
                   >
-                    ₹{outstanding.toLocaleString('en-IN')}
+                    {formatInr(outstanding)}
                   </p>
                 </div>
               </div>
@@ -170,7 +171,7 @@ export default function HolderViewScreen() {
                     </span>
                     <span className="text-sm">•••• {card.last4}</span>
                   </div>
-                  <span className="text-sm text-danger">−₹{amount.toLocaleString('en-IN')}</span>
+                  <span className="text-sm text-danger">−{formatInr(amount)}</span>
                 </div>
               ))}
               <div className="flex gap-2 mt-4">

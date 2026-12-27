@@ -1,5 +1,6 @@
 import { motion } from 'framer-motion';
 import type { Transaction, Holder } from '@cardledger/shared';
+import { formatInr } from '../lib/money.js';
 
 interface TransactionRowProps {
   txn: Transaction;
@@ -22,9 +23,7 @@ export function TransactionRow({ txn, holder, index = 0 }: TransactionRowProps) 
           {holder && ` · ${holder.name}`}
         </p>
       </div>
-      <p className="text-sm font-semibold text-danger ml-4">
-        −₹{Number(txn.amount).toLocaleString('en-IN')}
-      </p>
+      <p className="text-sm font-semibold text-danger ml-4">−{formatInr(txn.amount)}</p>
     </motion.div>
   );
 }

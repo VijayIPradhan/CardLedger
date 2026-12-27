@@ -8,6 +8,7 @@ import { useCards } from '../data/hooks/useCards.js';
 import { useHolders } from '../data/hooks/useHolders.js';
 import type { Card, Holder } from '@cardledger/shared';
 import { motion } from 'framer-motion';
+import { formatInr } from '../lib/money.js';
 
 export default function RecommenderScreen() {
   const [amount, setAmount] = useState('1000');
@@ -94,7 +95,9 @@ export default function RecommenderScreen() {
                   <CardTile card={card} holder={meHolder} cycleSpend={0} />
                   <div className="flex items-center justify-between px-4 py-2 bg-accent/10 rounded-xl">
                     <span className="text-xs font-medium text-accent">Expected Rewards</span>
-                    <span className="text-sm font-bold text-accent">~₹{rec.expectedValue}</span>
+                    <span className="text-sm font-bold text-accent">
+                      ~{formatInr(rec.expectedValue)}
+                    </span>
                   </div>
                   {rec.reasoning && <p className="text-xs text-muted px-4">{rec.reasoning}</p>}
                 </motion.div>

@@ -22,6 +22,7 @@ import { useUploadStatement } from '../data/hooks/useStatements.js';
 import { useCardDetail } from '../data/hooks/useDashboard.js';
 import { useUiStore } from '../store/uiStore.js';
 import type { Transaction, Holder } from '@cardledger/shared';
+import { formatInr, formatAmount } from '../lib/money.js';
 
 const inputCls =
   'w-full bg-elevated border border-elevated rounded-input px-3 py-2 text-sm focus:border-gold outline-none';
@@ -211,14 +212,14 @@ export default function CardDetailScreen() {
                     <strong className="text-gold">
                       Statement Date in {daysToStmt} days (Day {cycleDay})!
                     </strong>{' '}
-                    Pay down your ₹{spend.toLocaleString('en-IN')} balance before statement
-                    generation so <strong>0% utilization</strong> is reported to CIBIL/Experian!
+                    Pay down your {formatInr(spend)} balance before statement generation so{' '}
+                    <strong>0% utilization</strong> is reported to CIBIL/Experian!
                   </>
                 ) : (
                   <>
                     ⚠️ <strong className="text-amber-400">Statement Generated!</strong> Pay your due
-                    balance of ₹{spend.toLocaleString('en-IN')} before Day {dueDay} (in {daysToDue}{' '}
-                    days) to avoid late fees and interest!
+                    balance of {formatInr(spend)} before Day {dueDay} (in {daysToDue} days) to avoid
+                    late fees and interest!
                   </>
                 )}
               </p>
@@ -359,7 +360,7 @@ export default function CardDetailScreen() {
                 <span
                   className={`text-lg font-bold ${toCollect > 0 ? 'text-gold' : 'text-success'}`}
                 >
-                  ₹{toCollect.toLocaleString('en-IN')}
+                  {formatInr(toCollect)}
                 </span>
               </div>
             </div>
@@ -372,8 +373,8 @@ export default function CardDetailScreen() {
                       className={`text-xs font-semibold ${fb.owed > 0 ? 'text-gold' : 'text-on-dark'}`}
                     >
                       {fb.usage > fb.owed
-                        ? `₹${fb.owed.toLocaleString('en-IN')} (Usage: ₹${fb.usage.toLocaleString('en-IN')})`
-                        : `₹${fb.owed.toLocaleString('en-IN')}`}
+                        ? `${formatInr(fb.owed)} (Usage: ${formatInr(fb.usage)})`
+                        : formatInr(fb.owed)}
                     </span>
                   </div>
                 ))}
@@ -529,7 +530,7 @@ export default function CardDetailScreen() {
                 ?.filter((t) => t.type === 'spend' && !t.is_paid)
                 .map((t) => (
                   <option key={t.id} value={t.id}>
-                    {t.merchant} ({Number(t.amount).toLocaleString('en-IN')})
+                    {t.merchant} ({formatAmount(t.amount)})
                   </option>
                 ))}
             </select>
@@ -702,12 +703,10 @@ function SwipeableTransaction({
         <div className="flex flex-col items-end gap-1">
           {t.type === 'spend' && (t.bank_paid_amount || 0) > 0 ? (
             <div className="flex flex-col items-end">
-              <span className="text-xs text-muted line-through">
-                −₹{Number(t.amount).toLocaleString('en-IN')}
-              </span>
+              <span className="text-xs text-muted line-through">−{formatInr(t.amount)}</span>
               {Number(t.amount) - (t.bank_paid_amount || 0) > 0 ? (
                 <span className="text-sm font-bold text-danger">
-                  −₹{(Number(t.amount) - (t.bank_paid_amount || 0)).toLocaleString('en-IN')}
+                  −{formatInr(Number(t.amount) - (t.bank_paid_amount || 0))}
                 </span>
               ) : (
                 <span className="text-[10px] font-bold text-success">Fully Paid to Bank</span>
@@ -717,7 +716,8 @@ function SwipeableTransaction({
             <span
               className={`text-sm font-bold ${t.is_paid && t.type !== 'bill_payment' ? 'line-through text-muted' : t.type === 'bill_payment' ? 'text-success' : 'text-danger'}`}
             >
-              {t.type === 'bill_payment' ? '+' : '−'}₹{Number(t.amount).toLocaleString('en-IN')}
+              {t.type === 'bill_payment' ? '+' : '−'}
+              {formatInr(t.amount)}
             </span>
           )}
           {currentHolder &&
