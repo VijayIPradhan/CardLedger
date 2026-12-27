@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { isPinSet } from '../lib/pin.js';
 
 interface UiState {
   activeCardIndex: number;
@@ -21,7 +22,7 @@ export const useUiStore = create<UiState>((set) => ({
   closeBottomSheet: () => set({ openSheet: null }),
   addTxnCardId: null,
   setAddTxnCardId: (id) => set({ addTxnCardId: id }),
-  locked: false,
+  locked: isPinSet(),
   lock: () => set({ locked: true }),
   unlock: () => set({ locked: false }),
 }));

@@ -185,24 +185,23 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "Release tag: ${tag:-<none, artifacts only>}"
 
-      # Only installable APKs go on a release: Android refuses unsigned ones, so an unsigned
-      # release build stays in the workflow artifacts only.
+      # Only signed release APKs go on a GitHub Release — never ship debuggable APKs as latest.
       - name: Select APKs for Release
         if: steps.release_tag.outputs.tag != ''
         id: release_files
         run: |
           mkdir -p apks-for-release
-          [ -f apks-to-release/CardLedger-debug.apk ] && cp apks-to-release/CardLedger-debug.apk apks-for-release/
-          [ -f apks-to-release/CardLedger-release.apk ] && cp apks-to-release/CardLedger-release.apk apks-for-release/
-          if [ -f apks-for-release/CardLedger-release.apk ]; then
+          if [ -f apks-to-release/CardLedger-release.apk ]; then
+            cp apks-to-release/CardLedger-release.apk apks-for-release/
             echo "signed=true" >> "$GITHUB_OUTPUT"
           else
             echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping GitHub Release upload: no signed release APK available."
           fi
           ls -lh apks-for-release/
 
       - name: Upload APKs to GitHub Release
-        if: steps.release_tag.outputs.tag != ''
+        if: steps.release_tag.outputs.tag != '' && steps.release_files.outputs.signed == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.release_tag.outputs.tag }}
@@ -214,4 +213,4 @@ jobs:
           body: |
             Built from ${{ github.sha }} (version code ${{ github.run_number }}).
 
-            ${{ steps.release_files.outputs.signed == 'true' && 'Install **CardLedger-release.apk**.' || 'Install **CardLedger-debug.apk**. No signing key is configured, so there is no installable release build; add the KEYSTORE_BASE64, KEY_ALIAS, KEYSTORE_PASSWORD and KEY_PASSWORD secrets to get one.' }}
+            Install **CardLedger-release.apk**.

@@ -18,6 +18,16 @@ if (connectionString) {
   console.log('[DB] WARNING: POSTGRES_URL environment variable is not set!');
 }
 
-const pool = new pg.Pool({ connectionString });
+const pool = new pg.Pool({
+  connectionString,
+  max: Number(process.env.PG_POOL_MAX ?? 20),
+  idleTimeoutMillis: 30_000,
+  connectionTimeoutMillis: 10_000,
+  statement_timeout: 30_000,
+});
+pool.on('error', (err) => {
+  console.error('[DB] Unexpected error on idle Postgres client:', err.message);
+});
+
 export const db = drizzle(pool, { schema });
 export { pool };

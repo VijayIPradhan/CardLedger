@@ -19,6 +19,10 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 
 private const val TAG = "SmsViewModel"
+private val FINANCIAL_SMS_RE = Regex(
+    """\b(rs\.?|inr|₹|spent|debited|credited|refund|reversal|credit\s+card|card\s+ending|xx\d{4}|bill\s+payment|stmt|statement)\b""",
+    RegexOption.IGNORE_CASE,
+)
 
 data class SmsStats(
     val totalScanned: Int = 0,
@@ -124,21 +128,27 @@ class SmsViewModel(private val c: AppContainer) : ViewModel() {
         // ── 3. Check review store's committed hashes (items already queued/imported) ──
         if (hash in c.reviewStore.committedHashes) return Outcome.SKIPPED
 
-        val r = try {
-            c.api.parseSmsAi(sms)
-        } catch (e: Exception) {
-            Log.w(TAG, "AI SMS parse failed, falling back to local parser", e)
-            parseSms(sms, cards.map { it.last4 })
+        // ── 4. Parse on-device first so personal SMS never leaves the phone ──
+        val localResult = parseSms(sms, cards.map { it.last4 })
+        val looksFinancial = FINANCIAL_SMS_RE.containsMatchIn(sms.body)
+        val r = localResult ?: if (looksFinancial) {
+            try {
+                c.api.parseSmsAi(sms)
+            } catch (e: Exception) {
+                Log.w(TAG, "AI SMS parse failed", e)
+                null
+            }
+        } else {
+            null
         }
 
         if (r == null) return Outcome.SKIPPED
 
         if (r.dedupeHash in serverHashes || r.dedupeHash in c.reviewStore.committedHashes) return Outcome.SKIPPED
 
-        // ── 4. Session-local dedup: same amount + last4 + date = same transaction ──
-        val txnKey = "${r.amount}|${r.last4}|${r.date}"
-        if (txnKey in sessionTxnKeys) return Outcome.SKIPPED
-        sessionTxnKeys.add(txnKey)
+        // ── 5. Session-local dedup by cryptographic SMS hash (preserves repeat identical charges) ──
+        if (r.dedupeHash in sessionTxnKeys) return Outcome.SKIPPED
+        sessionTxnKeys.add(r.dedupeHash)
 
         val matched = if (r.last4.isNotBlank()) cards.firstOrNull { it.last4 == r.last4 } else null
 

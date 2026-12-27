@@ -1,4 +1,4 @@
-import { getDaysUntilDue } from './billingCycle.js';
+import { clampDay, getDaysUntilDue } from './billingCycle.js';
 
 export interface Utilization {
   spend: number;
@@ -22,11 +22,11 @@ export function getCardUtilization(creditLimit: number, cycleSpend: number): Uti
 }
 
 export function getTotalUtilization(
-  cards: { id: string; credit_limit: number }[],
+  cards: { id: string; credit_limit: number; shared_limit_with?: string | null }[],
   spendByCardId: Record<string, number>,
 ): Utilization {
-  const limit = cards.reduce((s, c) => s + c.credit_limit, 0);
-  const spend = cards.reduce((s, c) => s + (spendByCardId[c.id] ?? 0), 0);
+  const limit = cards.filter((c) => !c.shared_limit_with).reduce((s, c) => s + c.credit_limit, 0);
+  const spend = Math.round(cards.reduce((s, c) => s + (spendByCardId[c.id] ?? 0), 0) * 100) / 100;
   return { spend, limit, percent: pct(spend, limit) };
 }
 
@@ -40,16 +40,19 @@ export function getUpcomingDues(
     .map((card) => {
       let dueYear = y;
       let dueMonth = m;
-      if (d > card.payment_due_day) {
+      const thisMonthDue = clampDay(y, m, card.payment_due_day);
+      if (d > thisMonthDue) {
         dueMonth += 1;
         if (dueMonth === 13) {
           dueMonth = 1;
           dueYear += 1;
         }
       }
-      const dueDate = `${dueYear}-${String(dueMonth).padStart(2, '0')}-${String(
-        card.payment_due_day,
-      ).padStart(2, '0')}`;
+      const dueDay = clampDay(dueYear, dueMonth, card.payment_due_day);
+      const dueDate = `${dueYear}-${String(dueMonth).padStart(2, '0')}-${String(dueDay).padStart(
+        2,
+        '0',
+      )}`;
       return {
         cardId: card.id,
         dueDate,

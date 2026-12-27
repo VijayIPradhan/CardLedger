@@ -1,5 +1,6 @@
 package com.imvj.cardledger.ui.screens
 
+import android.os.SystemClock
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
@@ -21,6 +22,8 @@ fun LockScreen(onUnlocked: () -> Unit) {
     var showPin by remember { mutableStateOf(false) }
     var pinSet by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
+    var failedAttempts by remember { mutableIntStateOf(0) }
+    var lockoutUntilMs by remember { mutableLongStateOf(0L) }
 
     LaunchedEffect(Unit) {
         pinSet = c.prefsStore.isPinSet()
@@ -42,9 +45,29 @@ fun LockScreen(onUnlocked: () -> Unit) {
                     error = error,
                 ) { pin ->
                     scope.launch {
-                        if (!pinSet) { c.prefsStore.setPin(pin); onUnlocked() }
-                        else if (c.prefsStore.verifyPin(pin)) onUnlocked()
-                        else error = "Wrong PIN — try again"
+                        val now = SystemClock.elapsedRealtime()
+                        if (now < lockoutUntilMs) {
+                            val waitSec = ((lockoutUntilMs - now) / 1000L) + 1L
+                            error = "Too many attempts — wait ${waitSec}s"
+                            return@launch
+                        }
+                        if (!pinSet) {
+                            c.prefsStore.setPin(pin)
+                            onUnlocked()
+                        } else if (c.prefsStore.verifyPin(pin)) {
+                            failedAttempts = 0
+                            lockoutUntilMs = 0L
+                            onUnlocked()
+                        } else {
+                            failedAttempts += 1
+                            if (failedAttempts >= 5) {
+                                val backoffSec = (30L shl (failedAttempts - 5).coerceAtMost(4))
+                                lockoutUntilMs = now + backoffSec * 1000L
+                                error = "Too many attempts — locked for ${backoffSec}s"
+                            } else {
+                                error = "Wrong PIN (${5 - failedAttempts} left before lockout)"
+                            }
+                        }
                     }
                 }
             }

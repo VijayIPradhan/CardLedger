@@ -275,30 +275,9 @@ export default function CardDetailScreen() {
             </span>
           </div>
           <p className="text-[11px] text-muted leading-relaxed">
-            Signing up for a free trial or shady website? Generate a temporary virtual alias with a
-            custom spend cap so you never get overcharged when trials end:
+            Virtual alias generation is not provided by CardLedger. Use your card issuer&apos;s
+            official app to create single-use or spend-capped virtual cards for free trials.
           </p>
-          <div className="p-3 rounded-lg bg-elevated/40 border border-gold/30 flex items-center justify-between">
-            <div>
-              <p className="text-[10px] text-muted uppercase tracking-wider font-bold">
-                VIRTUAL ALIAS NUMBER
-              </p>
-              <p className="text-sm font-mono font-bold text-on-dark mt-0.5">
-                4532 •••• •••• 8891 <span className="text-xs text-gold ml-1">(Exp: 07/26)</span>
-              </p>
-            </div>
-            <button
-              onClick={() => {
-                navigator.clipboard.writeText('4532000000008891');
-                alert(
-                  'Copied Virtual Trial Alias to clipboard! Set spend cap at ₹500 in your bank app.',
-                );
-              }}
-              className="bg-gold text-base px-2.5 py-1 rounded text-xs font-bold hover:bg-gold/90 transition-colors shadow-sm"
-            >
-              📋 Copy Alias
-            </button>
-          </div>
         </div>
       </div>
 
@@ -751,7 +730,7 @@ function SwipeableTransaction({
                     <div
                       onClick={(e) => {
                         e.stopPropagation();
-                        alert('Implement collect sheet here');
+                        window.location.href = '/holders';
                       }}
                       className="bg-gold/15 border border-gold/50 rounded px-1.5 py-0.5 flex items-center gap-1 cursor-pointer"
                     >
@@ -782,7 +761,7 @@ function SwipeableTransaction({
                     <div
                       onClick={(e) => {
                         e.stopPropagation();
-                        alert('Implement collect sheet here');
+                        window.location.href = '/holders';
                       }}
                       className="bg-gold/15 border border-gold/50 rounded px-1.5 py-0.5 flex items-center gap-1 mt-0.5 cursor-pointer"
                     >

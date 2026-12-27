@@ -437,16 +437,7 @@ fun HomeScreen(nav: NavHostController, vm: HomeViewModel) {
                         item {
                             val subKeywords = listOf("netflix", "spotify", "prime", "hotstar", "apple", "google", "chatgpt", "openai", "swiggy", "zomato", "gym", "airtel", "jio", "tata", "broadband", "cloud", "aws", "adobe", "canva", "youtube")
                             val detectedSubs = s.transactions.filter { t -> subKeywords.any { kw -> t.merchant.lowercase().contains(kw) } }.take(4)
-                            val displaySubs = if (detectedSubs.isNotEmpty()) {
-                                detectedSubs.map { t -> Pair(t.merchant, t.amount.toDoubleOrNull() ?: 0.0) }
-                            } else {
-                                listOf(
-                                    Pair("Netflix Premium 4K", 649.0),
-                                    Pair("Amazon Prime Annual / 12", 125.0),
-                                    Pair("Apple iCloud+ 200GB", 219.0),
-                                    Pair("Spotify Duo Plan", 149.0)
-                                )
-                            }
+                            val displaySubs = detectedSubs.map { t -> Pair(t.merchant, t.amount.toDoubleOrNull() ?: 0.0) }
                             val totalMonthlyBurn = displaySubs.sumOf { it.second }
 
                             Surface(

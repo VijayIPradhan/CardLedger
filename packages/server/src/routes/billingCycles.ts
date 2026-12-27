@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { db } from '../db/index.js';
-import { billing_cycles, cards, transactions, card_payments } from '../db/schema.js';
+import { billing_cycles, cards, holders, transactions, card_payments } from '../db/schema.js';
 import { eq, and, desc, sql, between, gte, lte } from 'drizzle-orm';
 
 type CycleStatus = 'projected' | 'generated' | 'paid' | 'overdue';
@@ -115,10 +115,21 @@ export async function billingCycleRoutes(app: FastifyInstance) {
       .where(eq(transactions.billing_cycle_id, req.params.id))
       .orderBy(desc(transactions.txn_date));
 
-    // Fetch card_payments in this cycle
+    // Fetch card_payments in this cycle with holder_name for Android DTO compatibility
     const cyclePayments = await db
-      .select()
+      .select({
+        id: card_payments.id,
+        card_id: card_payments.card_id,
+        holder_id: card_payments.holder_id,
+        billing_cycle_id: card_payments.billing_cycle_id,
+        amount: card_payments.amount,
+        payment_date: card_payments.payment_date,
+        notes: card_payments.notes,
+        created_at: card_payments.created_at,
+        holder_name: holders.name,
+      })
       .from(card_payments)
+      .leftJoin(holders, eq(card_payments.holder_id, holders.id))
       .where(eq(card_payments.billing_cycle_id, req.params.id))
       .orderBy(desc(card_payments.payment_date));
 
@@ -137,6 +148,7 @@ export async function billingCycleRoutes(app: FastifyInstance) {
       })),
       card_payments: cyclePayments.map((p) => ({
         ...p,
+        holder_name: p.holder_name ?? 'Unknown',
         payment_date: formatDate(p.payment_date),
       })),
     };

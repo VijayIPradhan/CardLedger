@@ -113,7 +113,9 @@ object NotificationHelper {
                 val savedToken = prefs.getString("fcm_token", null)
 
                 if (savedToken == token) {
-                    android.util.Log.d("NotificationHelper", "FCM token unchanged, skipping registration")
+                    if (com.imvj.cardledger.BuildConfig.DEBUG) {
+                        android.util.Log.d("NotificationHelper", "FCM token unchanged, skipping registration")
+                    }
                     return@launch
                 }
 
@@ -122,17 +124,19 @@ object NotificationHelper {
                 val response = apiService.registerFcmToken(request)
 
                 if (response.isSuccessful) {
-                    // Store token locally to avoid redundant registrations
                     prefs.edit()
                         .putString("fcm_token", token)
                         .apply()
-                    android.util.Log.d("NotificationHelper", "FCM token registered successfully")
-                } else {
+                    if (com.imvj.cardledger.BuildConfig.DEBUG) {
+                        android.util.Log.d("NotificationHelper", "FCM token registered successfully")
+                    }
+                } else if (com.imvj.cardledger.BuildConfig.DEBUG) {
                     android.util.Log.e("NotificationHelper", "Failed to register FCM token: ${response.code()}")
                 }
             } catch (e: Exception) {
-                // Handle error - retry logic can be added
-                android.util.Log.e("NotificationHelper", "Failed to register FCM token", e)
+                if (com.imvj.cardledger.BuildConfig.DEBUG) {
+                    android.util.Log.e("NotificationHelper", "Failed to register FCM token", e)
+                }
             }
         }
     }

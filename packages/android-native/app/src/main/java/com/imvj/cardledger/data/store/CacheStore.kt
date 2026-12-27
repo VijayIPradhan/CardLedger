@@ -83,6 +83,15 @@ class CacheStore(context: Context) {
      * worthless if the user has since recorded a payment, and treating it as fresh is what
      * lets a stale dashboard survive a whole [MAX_AGE_MS] window.
      */
+    suspend fun clear() = withContext(Dispatchers.IO) {
+        invalidatedAtMs = 0L
+        try {
+            if (file.exists()) file.delete()
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
     fun isFresh(cache: OfflineCache): Boolean =
         cache.savedAtMillis > invalidatedAtMs &&
             (System.currentTimeMillis() - cache.savedAtMillis) < MAX_AGE_MS

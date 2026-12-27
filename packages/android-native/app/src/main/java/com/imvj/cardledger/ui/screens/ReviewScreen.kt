@@ -213,13 +213,14 @@ private fun ReviewItemCard(
                 ) {
                     Text("Dismiss")
                 }
+                val parsedAmt = amount.toDoubleOrNull()
+                val validAmt = parsedAmt != null && parsedAmt.isFinite() && parsedAmt > 0.0
                 Button(
                     onClick = {
-                        val amt = amount.toDoubleOrNull() ?: return@Button
-                        if (selectedCardId.isBlank()) return@Button
-                        onConfirm(selectedCardId, amt, merchant, date)
+                        if (!validAmt || selectedCardId.isBlank()) return@Button
+                        onConfirm(selectedCardId, parsedAmt!!, merchant, date)
                     },
-                    enabled = cards.isNotEmpty() && selectedCardId.isNotBlank() && amount.toDoubleOrNull() != null,
+                    enabled = cards.isNotEmpty() && selectedCardId.isNotBlank() && validAmt,
                     modifier = Modifier.weight(1f),
                 ) {
                     Text("Confirm", fontWeight = FontWeight.SemiBold)

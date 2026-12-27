@@ -42,5 +42,11 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     fun toggleReminders() { viewModelScope.launch { c.prefsStore.setReminders(!_state.value.reminders); load(); rescheduleNow() } }
     fun setReminderDays(n: Int) { viewModelScope.launch { c.prefsStore.setReminderDays(n); load(); rescheduleNow() } }
 
-    fun signOut(onDone: () -> Unit) { viewModelScope.launch { c.tokenStore.clear(); onDone() } }
+    fun signOut(onDone: () -> Unit) {
+        viewModelScope.launch {
+            c.clearSession()
+            ReminderScheduler.reschedule(c.appContext, emptyList(), 0, false)
+            onDone()
+        }
+    }
 }

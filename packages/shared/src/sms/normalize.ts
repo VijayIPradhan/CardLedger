@@ -18,7 +18,8 @@ export function normalizeAmount(raw: string): number {
     .replace(/^(Rs\.?|₹|INR)\s*/i, '')
     .replace(/,/g, '')
     .trim();
-  return parseFloat(cleaned);
+  if (!/^\d+(?:\.\d+)?$/.test(cleaned)) return NaN;
+  return Number(cleaned);
 }
 
 export function normalizeDate(raw: string): string {
@@ -34,6 +35,7 @@ export function normalizeDate(raw: string): string {
   const dmY = s.match(/^(\d{1,2})[-\s]([A-Za-z]{3})[-\s](\d{2,4})$/);
   if (dmY) {
     const month = MONTH_MAP[dmY[2].toLowerCase()];
+    if (!month) return s;
     const year = dmY[3].length === 2 ? `20${dmY[3]}` : dmY[3];
     return `${year}-${String(month).padStart(2, '0')}-${dmY[1].padStart(2, '0')}`;
   }
@@ -42,6 +44,7 @@ export function normalizeDate(raw: string): string {
   const mdy = s.match(/^([A-Za-z]{3})\s+(\d{1,2}),?\s+(\d{4})$/);
   if (mdy) {
     const month = MONTH_MAP[mdy[1].toLowerCase()];
+    if (!month) return s;
     return `${mdy[3]}-${String(month).padStart(2, '0')}-${mdy[2].padStart(2, '0')}`;
   }
 
@@ -49,5 +52,5 @@ export function normalizeDate(raw: string): string {
 }
 
 export function normalizeMerchant(raw: string): string {
-  return raw.trim().replace(/\s{2,}/g, ' ');
+  return raw.replace(/\s+/g, ' ').trim();
 }

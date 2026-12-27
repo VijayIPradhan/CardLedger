@@ -90,7 +90,7 @@ describe('POST /card-payments', () => {
     expect(res.json()).toMatchObject({
       type: 'bill_payment',
       amount: '22803.00',
-      unallocated_amount: '0',
+      unallocated_amount: '0.00',
       allocations: [
         { transaction_id: lic, amount: '14321.60' },
         { transaction_id: oppo, amount: '8481.40' },
@@ -107,7 +107,7 @@ describe('POST /card-payments', () => {
     const t = await spend(cardId, 1000);
     const res = await pay({ amount: 1500, transaction_ids: [t] });
     expect(res.json()).toMatchObject({
-      unallocated_amount: '500',
+      unallocated_amount: '500.00',
       allocations: [{ amount: '1000.00' }],
     });
   });

@@ -1,6 +1,50 @@
 package com.imvj.cardledger.data.net
 
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
+
+/** Accepts either a JSON number (123.45) or a Postgres numeric string ("123.45"). */
+object FlexibleDoubleSerializer : KSerializer<Double> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("FlexibleDouble", PrimitiveKind.DOUBLE)
+
+    override fun serialize(encoder: Encoder, value: Double) = encoder.encodeDouble(value)
+
+    override fun deserialize(decoder: Decoder): Double {
+        if (decoder is JsonDecoder) {
+            val el = decoder.decodeJsonElement()
+            if (el is JsonPrimitive) return el.doubleOrNull ?: el.content.toDoubleOrNull() ?: 0.0
+        }
+        return decoder.decodeDouble()
+    }
+}
+
+/** Nullable counterpart of FlexibleDoubleSerializer for nullable Postgres numeric columns. */
+object FlexibleNullableDoubleSerializer : KSerializer<Double?> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("FlexibleNullableDouble", PrimitiveKind.DOUBLE)
+
+    override fun serialize(encoder: Encoder, value: Double?) {
+        if (value == null) encoder.encodeNull() else encoder.encodeDouble(value)
+    }
+
+    override fun deserialize(decoder: Decoder): Double? {
+        if (decoder is JsonDecoder) {
+            val el = decoder.decodeJsonElement()
+            if (el is kotlinx.serialization.json.JsonNull) return null
+            if (el is JsonPrimitive) return el.doubleOrNull ?: el.content.toDoubleOrNull()
+        }
+        return if (decoder.decodeNotNullMark()) decoder.decodeDouble() else decoder.decodeNull()
+    }
+}
 
 @Serializable data class LoginRequest(val username: String, val password: String)
 @Serializable data class LoginResponse(val token: String)
@@ -416,6 +460,7 @@ data class ReminderDto(
     val scheduled_for: String,
     val card_cycle_start: String? = null,
     val card_cycle_end: String? = null,
+    @Serializable(with = FlexibleNullableDoubleSerializer::class)
     val threshold_amount: Double? = null,
     val requires_usage: Boolean = false,
     val status: String,
@@ -473,11 +518,17 @@ data class BillingCycleDto(
     val cycle_end: String,
     val statement_date: String,
     val payment_due_date: String,
+    @Serializable(with = FlexibleDoubleSerializer::class)
     val total_spend: Double = 0.0,
+    @Serializable(with = FlexibleDoubleSerializer::class)
     val total_refunds: Double = 0.0,
+    @Serializable(with = FlexibleDoubleSerializer::class)
     val previous_balance: Double = 0.0,
+    @Serializable(with = FlexibleDoubleSerializer::class)
     val statement_amount: Double,
+    @Serializable(with = FlexibleNullableDoubleSerializer::class)
     val minimum_due: Double? = null,
+    @Serializable(with = FlexibleDoubleSerializer::class)
     val paid_amount: Double = 0.0,
     val paid_on: String? = null,
     val status: String,
@@ -499,11 +550,17 @@ data class BillingCycleDetailDto(
     val cycle_end: String,
     val statement_date: String,
     val payment_due_date: String,
+    @Serializable(with = FlexibleDoubleSerializer::class)
     val total_spend: Double = 0.0,
+    @Serializable(with = FlexibleDoubleSerializer::class)
     val total_refunds: Double = 0.0,
+    @Serializable(with = FlexibleDoubleSerializer::class)
     val previous_balance: Double = 0.0,
+    @Serializable(with = FlexibleDoubleSerializer::class)
     val statement_amount: Double,
+    @Serializable(with = FlexibleNullableDoubleSerializer::class)
     val minimum_due: Double? = null,
+    @Serializable(with = FlexibleDoubleSerializer::class)
     val paid_amount: Double = 0.0,
     val paid_on: String? = null,
     val status: String,
@@ -519,9 +576,10 @@ data class BillingCycleDetailDto(
 @Serializable
 data class CardPaymentItemDto(
     val id: String,
+    @Serializable(with = FlexibleDoubleSerializer::class)
     val amount: Double,
     val payment_date: String,
-    val holder_name: String,
+    val holder_name: String = "Unknown",
     val notes: String? = null,
 )
 

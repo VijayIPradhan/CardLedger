@@ -21,14 +21,18 @@ export interface DistributedPayment {
   unallocated: number;
 }
 
-const toPaise = (rupees: number) => Math.round(rupees * 100);
+const toPaise = (rupees: number): number => {
+  if (!Number.isFinite(rupees) || rupees <= 0) return 0;
+  const shifted = rupees.toString().includes('e') ? rupees * 100 : Number(`${rupees}e2`);
+  return Math.round(shifted);
+};
 
 export function distributePayment(amount: number, bills: BillToSettle[]): DistributedPayment {
-  let left = Math.max(0, toPaise(amount));
+  let left = toPaise(amount);
   const allocations: DistributedPayment['allocations'] = [];
   for (const bill of bills) {
     if (left === 0) break;
-    const take = Math.min(left, Math.max(0, toPaise(bill.remaining)));
+    const take = Math.min(left, toPaise(bill.remaining));
     if (take === 0) continue;
     allocations.push({ transaction_id: bill.transaction_id, amount: take / 100 });
     left -= take;
