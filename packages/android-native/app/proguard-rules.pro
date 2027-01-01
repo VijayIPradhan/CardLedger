@@ -1,4 +1,8 @@
-# keep defaults
+# Keep R8 dead-code shrinking and resource shrinking enabled, but do not obfuscate class names.
+# CardLedger is open-source, and aggressive symbol renaming on a sideloaded SMS+finance APK
+# frequently triggers static ML/heuristic false positives (e.g. McAfee / Samsung App Protection).
+-dontobfuscate
+-keepattributes SourceFile,LineNumberTable
 
 # Firebase Cloud Messaging
 -keepclassmembers class com.imvj.cardledger.service.CardLedgerFirebaseMessagingService {

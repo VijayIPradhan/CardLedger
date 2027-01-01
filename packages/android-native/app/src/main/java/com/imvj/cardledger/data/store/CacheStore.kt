@@ -1,6 +1,8 @@
 package com.imvj.cardledger.data.store
 
 import android.content.Context
+import android.util.Log
+import com.imvj.cardledger.BuildConfig
 import com.imvj.cardledger.data.net.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -61,7 +63,7 @@ class CacheStore(context: Context) {
         try {
             file.writeText(json.encodeToString(OfflineCache.serializer(), cache))
         } catch (e: Exception) {
-            e.printStackTrace()
+            if (BuildConfig.DEBUG) Log.w("CacheStore", "Failed to save cache", e)
         }
     }
 
@@ -70,7 +72,7 @@ class CacheStore(context: Context) {
         return@withContext try {
             json.decodeFromString(OfflineCache.serializer(), file.readText())
         } catch (e: Exception) {
-            e.printStackTrace()
+            if (BuildConfig.DEBUG) Log.w("CacheStore", "Failed to load cache", e)
             null
         }
     }
@@ -88,7 +90,7 @@ class CacheStore(context: Context) {
         try {
             if (file.exists()) file.delete()
         } catch (e: Exception) {
-            e.printStackTrace()
+            if (BuildConfig.DEBUG) Log.w("CacheStore", "Failed to clear cache", e)
         }
     }
 

@@ -11,7 +11,7 @@ A native Kotlin + Jetpack Compose app for CardLedger. Talks to the existing back
 - Home dashboard: portfolio utilization ring, swipeable card carousel (native `HorizontalPager`), upcoming dues, recent transactions
 - Full CRUD: cards (with BIN detection via binlist.net + local network detection), holders/friends, transactions ("who used"), edit/delete
 - Usage = all unpaid spend (all-time), holder-agnostic
-- Native SMS import (READ_SMS/RECEIVE_SMS) + Kotlin parser + review queue
+- Native SMS import (READ_SMS only, user-triggered scan, opt-in cloud AI fallback) + Kotlin parser + review queue
 - Due-date reminders via AlarmManager + notifications; settings (PIN, biometric, reminders, sign out)
 
 ## Prerequisites
