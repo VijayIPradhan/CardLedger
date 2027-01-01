@@ -27,6 +27,10 @@ name: Build Android APK & Release
 permissions:
   contents: write
 
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-and-release:
     name: Build APK and Upload to Release
@@ -138,9 +142,10 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 -d > "$ks"
           "$bt/zipalign" -p -f 4 "$unsigned" "$RUNNER_TEMP/aligned.apk"
           "$bt/apksigner" sign --ks "$ks" --ks-type PKCS12 --ks-key-alias "$KEY_ALIAS"             --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD             --out "$dir/app-release.apk" "$RUNNER_TEMP/aligned.apk"
-          "$bt/apksigner" verify --print-certs "$dir/app-release.apk" | grep -E "SHA-256|DN:"
+          "$bt/apksigner" verify --verbose --print-certs "$dir/app-release.apk" | grep -E "Verifies|Verified using|SHA-256|DN:"
 
       - name: Prepare APK files for Upload
+        id: prepare_apks
         run: |
           mkdir -p apks-to-release
           if [ -f packages/android-native/app/build/outputs/apk/debug/app-debug.apk ]; then
@@ -148,8 +153,14 @@ jobs:
           fi
           if [ -f packages/android-native/app/build/outputs/apk/release/app-release.apk ]; then
             cp packages/android-native/app/build/outputs/apk/release/app-release.apk apks-to-release/CardLedger-release.apk
+            sha256sum apks-to-release/CardLedger-release.apk > apks-to-release/CardLedger-release.apk.sha256
+            echo "release_sha256=$(awk '{print $1}' apks-to-release/CardLedger-release.apk.sha256)" >> "$GITHUB_OUTPUT"
+            cat apks-to-release/CardLedger-release.apk.sha256
           elif [ -f packages/android-native/app/build/outputs/apk/release/app-release-unsigned-signed.apk ]; then
             cp packages/android-native/app/build/outputs/apk/release/app-release-unsigned-signed.apk apks-to-release/CardLedger-release.apk
+            sha256sum apks-to-release/CardLedger-release.apk > apks-to-release/CardLedger-release.apk.sha256
+            echo "release_sha256=$(awk '{print $1}' apks-to-release/CardLedger-release.apk.sha256)" >> "$GITHUB_OUTPUT"
+            cat apks-to-release/CardLedger-release.apk.sha256
           elif [ -f packages/android-native/app/build/outputs/apk/release/app-release-unsigned.apk ]; then
             cp packages/android-native/app/build/outputs/apk/release/app-release-unsigned.apk apks-to-release/CardLedger-release-unsigned.apk
           fi
@@ -159,7 +170,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: CardLedger-APKs-${{ github.sha }}
-          path: apks-to-release/*.apk
+          path: |
+            apks-to-release/*.apk
+            apks-to-release/*.sha256
           retention-days: 30
 
       # Which GitHub Release (if any) this run publishes to:
@@ -193,6 +206,9 @@ jobs:
           mkdir -p apks-for-release
           if [ -f apks-to-release/CardLedger-release.apk ]; then
             cp apks-to-release/CardLedger-release.apk apks-for-release/
+            if [ -f apks-to-release/CardLedger-release.apk.sha256 ]; then
+              cp apks-to-release/CardLedger-release.apk.sha256 apks-for-release/
+            fi
             echo "signed=true" >> "$GITHUB_OUTPUT"
           else
             echo "signed=false" >> "$GITHUB_OUTPUT"
@@ -209,8 +225,12 @@ jobs:
           target_commitish: ${{ github.sha }}
           make_latest: true
           fail_on_unmatched_files: true
-          files: apks-for-release/*.apk
+          files: |
+            apks-for-release/*.apk
+            apks-for-release/*.sha256
           body: |
             Built from ${{ github.sha }} (version code ${{ github.run_number }}).
 
-            Install **CardLedger-release.apk**.
+            Install **CardLedger-release.apk** (do not install debug artifacts on personal devices).
+
+            SHA-256: `${{ steps.prepare_apks.outputs.release_sha256 }}`

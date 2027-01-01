@@ -17,6 +17,7 @@ class PrefsStore(private val context: Context) {
     private val REM = booleanPreferencesKey("cl_reminders_enabled")
     private val REM_DAYS = intPreferencesKey("cl_reminder_days")
     private val SMS_SETUP = booleanPreferencesKey("cl_sms_setup")
+    private val AI_SMS_PARSING = booleanPreferencesKey("cl_ai_sms_parsing")
     private val REVIEW_QUEUE = stringPreferencesKey("cl_review_queue")
     private val PROCESSED_HASHES = stringSetPreferencesKey("cl_processed_hashes")
     private val COLLECTED_CARDS = stringSetPreferencesKey("cl_collected_cards")
@@ -76,6 +77,10 @@ class PrefsStore(private val context: Context) {
     suspend fun smsSetupDone(): Boolean = ds.data.map { it[SMS_SETUP] ?: false }.first()
     suspend fun setSmsSetup(v: Boolean) { ds.edit { it[SMS_SETUP] = v } }
 
+    val aiSmsParsingFlow = ds.data.map { it[AI_SMS_PARSING] ?: false }
+    suspend fun aiSmsParsingEnabled(): Boolean = aiSmsParsingFlow.first()
+    suspend fun setAiSmsParsing(v: Boolean) { ds.edit { it[AI_SMS_PARSING] = v } }
+
     suspend fun getReviewQueueJson(): String = ds.data.map { it[REVIEW_QUEUE] ?: "[]" }.first()
     suspend fun setReviewQueueJson(json: String) { ds.edit { it[REVIEW_QUEUE] = json } }
 
@@ -102,6 +107,7 @@ class PrefsStore(private val context: Context) {
             prefs.remove(PROCESSED_HASHES)
             prefs.remove(COLLECTED_CARDS)
             prefs.remove(SMS_SETUP)
+            prefs.remove(AI_SMS_PARSING)
         }
     }
 }

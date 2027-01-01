@@ -5,13 +5,13 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.imvj.cardledger.AppContainer
+import com.imvj.cardledger.BuildConfig
 import com.imvj.cardledger.data.net.CardDto
 import com.imvj.cardledger.data.net.CreateTransactionDto
 import com.imvj.cardledger.data.store.ReviewItem
 import com.imvj.cardledger.domain.SmsInput
 import com.imvj.cardledger.domain.isOtpMessage
 import com.imvj.cardledger.domain.parseSms
-import com.imvj.cardledger.sms.SmsBus
 import com.imvj.cardledger.sms.readInbox
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -51,9 +51,6 @@ class SmsViewModel(private val c: AppContainer) : ViewModel() {
     init {
         viewModelScope.launch {
             loadCache()
-            SmsBus.flow.collect { sms ->
-                handleParsed(sms, cachedCards, cachedServerHashes, autoCommit = false)
-            }
         }
     }
 
@@ -128,14 +125,15 @@ class SmsViewModel(private val c: AppContainer) : ViewModel() {
         // ── 3. Check review store's committed hashes (items already queued/imported) ──
         if (hash in c.reviewStore.committedHashes) return Outcome.SKIPPED
 
-        // ── 4. Parse on-device first so personal SMS never leaves the phone ──
+        // ── 4. Parse on-device first so personal SMS never leaves the phone unless opted in ──
         val localResult = parseSms(sms, cards.map { it.last4 })
+        val aiEnabled = c.prefsStore.aiSmsParsingEnabled()
         val looksFinancial = FINANCIAL_SMS_RE.containsMatchIn(sms.body)
-        val r = localResult ?: if (looksFinancial) {
+        val r = localResult ?: if (aiEnabled && looksFinancial) {
             try {
                 c.api.parseSmsAi(sms)
             } catch (e: Exception) {
-                Log.w(TAG, "AI SMS parse failed", e)
+                if (BuildConfig.DEBUG) Log.w(TAG, "AI SMS parse failed", e)
                 null
             }
         } else {

@@ -41,16 +41,16 @@ fun SmsScreen(nav: NavHostController) {
     fun hasPermission(p: String) =
         ContextCompat.checkSelfPermission(ctx, p) == PackageManager.PERMISSION_GRANTED
 
+    val aiFallbackEnabled by c.prefsStore.aiSmsParsingFlow.collectAsStateWithLifecycle(initialValue = false)
+
     var granted by remember {
-        mutableStateOf(
-            hasPermission(Manifest.permission.READ_SMS) && hasPermission(Manifest.permission.RECEIVE_SMS)
-        )
+        mutableStateOf(hasPermission(Manifest.permission.READ_SMS))
     }
 
     val launcher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { result ->
-        granted = result.values.all { it }
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        granted = isGranted
         if (granted) scope.launch { c.prefsStore.setSmsSetup(true) }
     }
 
@@ -108,26 +108,59 @@ fun SmsScreen(nav: NavHostController) {
                 ) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("🛡️ On-Device SMS Intelligence", color = com.imvj.cardledger.ui.theme.Gold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        Text("• 100% Private: SMS data is processed locally with Kotlin regex & AI parsers.\n• OTP Shield: 2FA codes and personal messages are automatically discarded.\n• Smart Dedup: Prevents duplicate entries across spend alerts and OTP SMS.", color = com.imvj.cardledger.ui.theme.Muted, fontSize = 12.sp, lineHeight = 18.sp)
+                        Text("• On-device by default: Bank SMS are parsed locally on your phone when you tap Scan inbox.\n• No background listener: CardLedger does not intercept incoming SMS.\n• OTP Shield: 2FA codes and personal messages are automatically discarded.", color = com.imvj.cardledger.ui.theme.Muted, fontSize = 12.sp, lineHeight = 18.sp)
                     }
+                }
+            }
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                color = com.imvj.cardledger.ui.theme.Surface1,
+                border = androidx.compose.foundation.BorderStroke(1.dp, com.imvj.cardledger.ui.theme.Elevated)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("Cloud AI fallback", color = com.imvj.cardledger.ui.theme.OnDark, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (aiFallbackEnabled) {
+                                "Unrecognized bank alerts (never OTPs) are sent to your CardLedger server for AI parsing."
+                            } else {
+                                "Off — SMS text never leaves this device."
+                            },
+                            color = com.imvj.cardledger.ui.theme.Muted,
+                            fontSize = 11.sp,
+                            lineHeight = 15.sp,
+                        )
+                    }
+                    Switch(
+                        checked = aiFallbackEnabled,
+                        onCheckedChange = { enabled ->
+                            scope.launch { c.prefsStore.setAiSmsParsing(enabled) }
+                        },
+                    )
                 }
             }
 
             if (!granted) {
                 Text(
-                    "CardLedger reads bank SMS to auto-import transactions. Messages never leave this device.",
+                    if (aiFallbackEnabled) {
+                        "CardLedger reads bank SMS only when you scan. Unrecognized alerts may be sent to your server because Cloud AI fallback is on."
+                    } else {
+                        "CardLedger reads bank SMS only when you scan. With Cloud AI fallback off, messages never leave this device."
+                    },
                     color = Muted,
                     fontSize = 14.sp,
                 )
                 Button(
-                    onClick = {
-                        launcher.launch(
-                            arrayOf(Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS)
-                        )
-                    },
+                    onClick = { launcher.launch(Manifest.permission.READ_SMS) },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("Grant SMS access")
+                    Text("Grant SMS read access")
                 }
             } else {
                 var expanded by remember { mutableStateOf(false) }

@@ -104,7 +104,9 @@ object NotificationHelper {
                 val apiService = app?.container?.api
 
                 if (apiService == null) {
-                    android.util.Log.e("NotificationHelper", "ApiService not available")
+                    if (com.imvj.cardledger.BuildConfig.DEBUG) {
+                        android.util.Log.e("NotificationHelper", "ApiService not available")
+                    }
                     return@launch
                 }
 
